@@ -185,9 +185,9 @@ echo -n "i2cread[12k]:" | nc HOST 2542 -w 3 > dump.bin
 `i2c_test/i2c_mem.v` is an I2C slave at **0x42** with a 15-bit auto-increment pointer.
 Write 2 bytes to set the pointer, then read sequentially. The data is a fake pattern used to check reads:
 
-$$
-x = (a \cdot \mathrm{0x6D2B}) \bmod 2^{16},\quad d = (x \gg 8) \oplus (x \,\&\, \mathrm{0xFF})
-$$
+```math
+x = (a \cdot \mathrm{0x6D2B}) \bmod 2^{16},\quad d = (x \gg 8) \oplus (x \mathbin{\&} \mathrm{0xFF})
+```
 
 To rebuild it, open `i2c_test/i2c_test.al` in **Anlogic TD**, apply `i2c_test.adc`, and run Generate Bitstream.
 A prebuilt `i2c_test.bit` is included. Load it into **SRAM**; it is lost on power-off, so the stock firmware stays safe:
