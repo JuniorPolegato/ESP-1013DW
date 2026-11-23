@@ -1,0 +1,4 @@
+set_pin_assignment {clk} { LOCATION = P128; IOSTANDARD = LVCMOS33; }
+set_pin_assignment {p1}  { LOCATION = P1;   IOSTANDARD = LVCMOS33; }
+set_pin_assignment {p2}  { LOCATION = P2;   IOSTANDARD = LVCMOS33; }
+set_pin_assignment {cal} { LOCATION = P94;  IOSTANDARD = LVCMOS33; }

@@ -1,0 +1,16 @@
+# PlatformIO
+.pio/
+.vscode/
+
+# openFPGALoader clone (built locally from the patch)
+openFPGALoader/
+
+# Anlogic TD build artifacts
+i2c_test/*.db
+i2c_test/*.area
+i2c_test/td_*.log
+i2c_test/simulation/
+
+# Test dumps
+dump.bin
+draft/
