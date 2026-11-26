@@ -1,15 +1,25 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <Wire.h>
+#include <Preferences.h>
+#include <Update.h>
+#include <ESPmDNS.h>
+#include <ArduinoOTA.h>
 #include <esp_wifi.h>
+#include <esp_sleep.h>
 #include <driver/gpio.h>
 #include "soc/gpio_reg.h"
+
+#ifndef FW_VERSION
+#define FW_VERSION "dev"
+#endif
 
 // ---------------- Pins ----------------
 #define PIN_TMS 1
 #define PIN_TCK 2
 #define PIN_TDO 3
 #define PIN_TDI 4
+#define PIN_LED 8             // SuperMini blue LED, active low
 
 #define M_TCK (1UL << PIN_TCK)
 #define M_TMS (1UL << PIN_TMS)
@@ -25,7 +35,7 @@
 #define MAX_BYTES      8192            // per TMS/TDI buffer
 #define XVC_VECLEN    16384            // reported in getinfo (= 2 * MAX_BYTES)
 #define IO_TIMEOUT     2000            // ms
-#define BAUD_RATE   2000000            // Serial baud rate at 2 Mbps for USB performance
+#define BAUD_RATE   2000000            // USB CDC
 
 static_assert(XVC_VECLEN == 2 * MAX_BYTES, "XVC_VECLEN must be 2*MAX_BYTES");
 
@@ -35,10 +45,18 @@ static bool usbActive = false;
 #define STR_(x) #x
 #define STR(x)  STR_(x)
 
-#define AP_SSID   "ESP32-XVC"
-#define AP_PASS   "xvc12345"        // min 8 chars
-#define XVC_PORT  2542
-#define TX_POWER  WIFI_POWER_2dBm
+// Defaults (stored in NVS, changed via commands)
+#define DEF_AP_SSID      "ESP32-XVC"
+#define DEF_AP_PASS      "xvc12345"
+#define DEF_CHANNEL      11              // 0 = auto
+#define DEF_BW           40              // MHz
+#define DEF_POWER_Q      8               // quarter-dBm (8 = 2 dBm)
+#define DEF_CYCLE_S      180             // sta_timeout = 0 -> 180 s
+#define MAX_SLEEP_S      604800          // 7 days
+#define HOSTNAME         "esp-1013dw"
+#define OTA_PASS         "xvc54321"      // ArduinoOTA (espota) password
+#define XVC_PORT         2542
+#define CMD_LEN          160
 
 #define CAPTURE_SIZE  32768
 #define CHUNK         128                 // Arduino-ESP32 Wire buffer limit
@@ -48,6 +66,54 @@ static uint8_t tmsBuf[MAX_BYTES], tdiBuf[MAX_BYTES], tdoBuf[MAX_BYTES];
 WiFiServer server(XVC_PORT);
 WiFiClient client;
 static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
+
+// ---------------- Settings ----------------
+struct Config {
+  String apSsid, apPass, staSsid, staPass;
+  uint16_t staTimeout;   // 0 = DEF_CYCLE_S
+  uint8_t  channel;      // 0 = auto
+  uint8_t  bw;           // 20 | 40
+  int8_t   powerQ;       // quarter-dBm
+  uint32_t sleepS;       // 0 = off
+} cfg;
+
+static Preferences prefs;
+
+enum WState { W_STA_CONN, W_STA_OK, W_AP };
+static WState wst = W_AP;
+static uint32_t wT0 = 0, lastActivity = 0;
+
+static void loadCfg() {
+  prefs.begin("esp1013dw", true);
+  cfg.apSsid     = prefs.getString("ap_ssid", DEF_AP_SSID);
+  cfg.apPass     = prefs.getString("ap_pass", DEF_AP_PASS);
+  cfg.staSsid    = prefs.getString("sta_ssid", "");
+  cfg.staPass    = prefs.getString("sta_pass", "");
+  cfg.staTimeout = prefs.getUShort("sta_to", 0);
+  cfg.channel    = prefs.getUChar("chan", DEF_CHANNEL);
+  cfg.bw         = prefs.getUChar("bw", DEF_BW);
+  cfg.powerQ     = prefs.getChar("pwr", DEF_POWER_Q);
+  cfg.sleepS     = prefs.getUInt("sleep", 0);
+  prefs.end();
+}
+
+static void saveCfg() {
+  prefs.begin("esp1013dw", false);
+  prefs.putString("ap_ssid", cfg.apSsid);
+  prefs.putString("ap_pass", cfg.apPass);
+  prefs.putString("sta_ssid", cfg.staSsid);
+  prefs.putString("sta_pass", cfg.staPass);
+  prefs.putUShort("sta_to", cfg.staTimeout);
+  prefs.putUChar("chan", cfg.channel);
+  prefs.putUChar("bw", cfg.bw);
+  prefs.putChar("pwr", cfg.powerQ);
+  prefs.putUInt("sleep", cfg.sleepS);
+  prefs.end();
+}
+
+static uint32_t cycleS(uint16_t t) { return t ? t : DEF_CYCLE_S; }
+static uint32_t cycleMs() { return cycleS(cfg.staTimeout) * 1000UL; }
+static bool staEnabled() { return cfg.staSsid.length() > 0; }
 
 // ---------------- JTAG ----------------
 static inline void IRAM_ATTR settle() {
@@ -107,6 +173,33 @@ static bool writeN(Stream& s, const uint8_t* buf, size_t n) {
 
 static void flushIn(Stream& s) { while (s.available()) s.read(); }
 
+static void reply(Stream& s, const char* msg) {
+  s.print(msg);
+  if (&s == &client) s.flush();
+}
+
+static void rebootReply(Stream& s) {
+  reply(s, "OK rebooting\n");
+  delay(300);
+  ESP.restart();
+}
+
+// ---------------- LED ----------------
+static void ledSet(bool on) { digitalWrite(PIN_LED, on ? LOW : HIGH); }
+
+static void ledTick() {
+  uint32_t half;                                         // toggle period (ms), 0 = steady
+  bool steady = false;
+  switch (wst) {
+    case W_STA_CONN: half = 250; break;                  // 2 blinks/s
+    case W_STA_OK:   half = 0; steady = false; break;    // off
+    default:
+      if (WiFi.softAPgetStationNum() > 0 || client.connected()) { half = 0; steady = true; }
+      else half = 500;                                   // 1 blink/s
+  }
+  ledSet(half ? (millis() / half) & 1 : steady);
+}
+
 // ---------------- I2C ----------------
 static inline uint8_t fakeMem(uint16_t a) {
   uint16_t x = (uint16_t)(a * 0x6D2B);
@@ -149,34 +242,6 @@ static void i2cRecover(Stream& s) {
   Wire.setTimeOut(20);
 }
 
-// --- Blind read of 0x50..0x57, 1-byte and 2-byte word address ---
-static void eepromProbe(Stream& s) {
-  for (uint8_t a = 0x50; a <= 0x57; a++) {
-    for (int aw = 1; aw <= 2; aw++) {            // 24C01-16: 1 byte, 24C32+: 2 bytes
-      Wire.beginTransmission(a);
-      if (aw == 2) Wire.write(0x00);
-      Wire.write(0x00);
-      uint8_t err = Wire.endTransmission(true);
-      uint8_t n = Wire.requestFrom(a, (uint8_t)16);
-      s.printf("0x%02X aw=%d err=%u n=%u:", a, aw, err, n);
-      while (Wire.available()) s.printf(" %02X", Wire.read());
-      s.print("\n");
-    }
-  }
-}
-
-// --- Dump 256 bytes from 0x50 (only if it answered) ---
-static void eepromDump(Stream& s, uint8_t a = 0x50) {
-  Wire.beginTransmission(a); Wire.write(0x00);
-  if (Wire.endTransmission(true) != 0) { s.print("dump: no ACK\n"); return; }
-  for (int off = 0; off < 256; off += 16) {
-    Wire.requestFrom(a, (uint8_t)16);
-    s.printf("%03X:", off);
-    while (Wire.available()) s.printf(" %02X", Wire.read());
-    s.print("\n");
-  }
-}
-
 static int bbAck(int sda, int scl, uint8_t addr8) {
   Wire.end();
   pinMode(sda, OUTPUT_OPEN_DRAIN); pinMode(scl, OUTPUT_OPEN_DRAIN);
@@ -217,42 +282,9 @@ static void i2cInfo(Stream& s) {
   s.printf("bb 0x42 normal=%d swapped=%d\n",
            bbAck(PIN_SDA, PIN_SCL, FPGA_ADDR << 1),
            bbAck(PIN_SCL, PIN_SDA, FPGA_ADDR << 1));
-  // Wire.end(); Wire.begin(PIN_SDA, PIN_SCL, 10000); Wire.setTimeOut(20);
-  // eepromProbe(s);
-  // eepromDump(s);
-  // Wire.end(); Wire.begin(PIN_SDA, PIN_SCL, I2C_FREQ); Wire.setTimeOut(10);
-  // s.print("OK\n");
-  // if (&s == &client) s.flush();
-  // for (uint8_t a = 0x50; a <= 0x57; a++)
-  //   s.printf("bb 0x%02X normal=%d swapped=%d\n", a,
-  //           bbAck(PIN_SDA, PIN_SCL, a << 1), bbAck(PIN_SCL, PIN_SDA, a << 1));
   Wire.begin(PIN_SDA, PIN_SCL, I2C_FREQ); Wire.setTimeOut(20);  // bbAck ended Wire
   fpgaTest(s);
-  s.print("OK\n");
-  if (&s == &client) s.flush();
-}
-
-// Reads bytes until ':' (max len-1 chars). Returns false on timeout or overflow.
-static bool readCmd(Stream& s, char* out, size_t len) {
-  for (size_t i = 0; i < len - 1; i++) {
-    uint8_t c;
-    if (!readN(s, &c, 1)) return false;
-    if (c == ':') { out[i] = 0; return true; }
-    out[i] = c;
-  }
-  return false;
-}
-
-// Parses "[12k]", "[4096]", "[0x800]" -> bytes. No brackets -> def.
-// Returns 0 if the size is invalid.
-static uint32_t parseSize(const char* p, uint32_t def) {
-  if (*p == 0) return def;
-  if (*p != '[') return 0;
-  char* e;
-  uint32_t v = strtoul(p + 1, &e, 0);
-  if (*e == 'k' || *e == 'K') { v *= 1024; e++; }
-  if (*e != ']' || e[1] != 0 || v == 0 || v > CAPTURE_SIZE) return 0;
-  return v;
+  reply(s, "OK\n");
 }
 
 // raw=false: verify and print stats; raw=true: send the binary to the client
@@ -261,7 +293,7 @@ static void fpgaRead(Stream& s, uint32_t len, bool raw) {
   Wire.setTimeOut(20);
   Wire.beginTransmission(FPGA_ADDR);
   Wire.write(0x00); Wire.write(0x00);          // ptr = 0
-  if (Wire.endTransmission() != 0) { if (!raw) s.print("no ACK\n"); return; }
+  if (Wire.endTransmission() != 0) { if (!raw) reply(s, "no ACK\n"); return; }
 
   static uint8_t buf[CHUNK];
   uint32_t bad = 0, sum = 0, t0 = micros();
@@ -287,6 +319,309 @@ static void fpgaRead(Stream& s, uint32_t len, bool raw) {
   }
 }
 
+// ---------------- Wi-Fi ----------------
+static wifi_bandwidth_t bwVal() { return cfg.bw == 20 ? WIFI_BW_HT20 : WIFI_BW_HT40; }
+
+// Levels the driver actually sets (quarter-dBm, 2 ... 20 dBm)
+static const int8_t PWR_LEVELS[] = {8, 20, 28, 34, 44, 52, 56, 60, 66, 72, 80};
+
+static int8_t nearestPower(float dbm) {
+  int q = lroundf(dbm * 4);
+  int8_t best = PWR_LEVELS[0];
+  for (int8_t l : PWR_LEVELS) if (abs(l - q) < abs(best - q)) best = l;
+  return best;
+}
+
+static void applyPower() { esp_wifi_set_max_tx_power(nearestPower(cfg.powerQ / 4.0f)); }
+
+static float actualPowerDbm() {
+  int8_t q = 0;
+  esp_wifi_get_max_tx_power(&q);
+  return q / 4.0f;
+}
+
+static void startServices() {
+  static bool started = false;
+  if (!started) {
+    server.begin(); server.setNoDelay(true);
+    ArduinoOTA.setHostname(HOSTNAME);
+    ArduinoOTA.setPassword(OTA_PASS);
+    ArduinoOTA.setMdnsEnabled(false);                    // mDNS handled below
+    ArduinoOTA.onStart([]() { if (client) client.stop(); ledSet(true); });
+    ArduinoOTA.onProgress([](unsigned, unsigned) { lastActivity = millis(); });
+    ArduinoOTA.begin();
+    started = true;
+  }
+  MDNS.end();
+  if (MDNS.begin(HOSTNAME)) {
+    MDNS.addService("xvc", "tcp", XVC_PORT);
+    MDNS.enableArduino(3232, true);                      // espota discovery
+  }
+}
+
+// Least busy of channels 1/6/11, weighted by RSSI and distance
+static uint8_t pickChannel() {
+  WiFi.mode(WIFI_STA);
+  int n = WiFi.scanNetworks(false, true);
+  uint8_t best = 1; long bestScore = LONG_MAX;
+  for (uint8_t cand : {1, 6, 11}) {
+    long score = 0;
+    for (int i = 0; i < n; i++) {
+      int d = abs((int)WiFi.channel(i) - cand);
+      if (d <= 4) score += (long)(100 + WiFi.RSSI(i)) * (5 - d);
+    }
+    if (score < bestScore) { bestScore = score; best = cand; }
+  }
+  WiFi.scanDelete();
+  return best;
+}
+
+static void startAP() {
+  if (client) client.stop();
+  WiFi.disconnect(true);
+  uint8_t ch = cfg.channel ? cfg.channel : pickChannel();
+  WiFi.mode(WIFI_AP);
+  WiFi.softAP(cfg.apSsid.c_str(), cfg.apPass.length() ? cfg.apPass.c_str() : nullptr, ch);
+  esp_wifi_set_bandwidth(WIFI_IF_AP, bwVal());
+  WiFi.setSleep(false);                                  // low latency
+  applyPower();
+  startServices();
+  wst = W_AP; wT0 = millis();
+  LOG("Wi-Fi: AP '%s' ch %u\n", cfg.apSsid.c_str(), ch);
+}
+
+static void startSTA() {                                 // non-blocking, see wifiTick()
+  if (client) client.stop();
+  WiFi.softAPdisconnect(true);
+  WiFi.setHostname(HOSTNAME);
+  WiFi.mode(WIFI_STA);
+  esp_wifi_set_bandwidth(WIFI_IF_STA, bwVal());
+  WiFi.setSleep(false);
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(cfg.staSsid.c_str(), cfg.staPass.c_str());
+  applyPower();
+  wst = W_STA_CONN; wT0 = millis();
+  LOG("Wi-Fi: STA connecting to '%s'\n", cfg.staSsid.c_str());
+}
+
+static void startWiFi() { if (staEnabled()) startSTA(); else startAP(); }
+
+// STA <-> AP cycle, each phase lasts sta_timeout (0 = 180 s)
+static void wifiTick() {
+  uint32_t now = millis();
+  switch (wst) {
+    case W_STA_CONN:
+      if (WiFi.status() == WL_CONNECTED) {
+        wst = W_STA_OK; startServices();
+        LOG("Wi-Fi: STA %s\n", WiFi.localIP().toString().c_str());
+      } else if (now - wT0 > cycleMs()) startAP();
+      break;
+    case W_STA_OK:
+      if (WiFi.status() != WL_CONNECTED) { wst = W_STA_CONN; wT0 = now; }
+      break;
+    case W_AP:
+      if (!staEnabled()) break;
+      if (WiFi.softAPgetStationNum() > 0 || client.connected()) wT0 = now;  // client: stay
+      else if (now - wT0 > cycleMs()) startSTA();
+      break;
+  }
+}
+
+static void wifiInfo(Stream& s) {
+  bool sta = wst != W_AP;
+  wifi_bandwidth_t b = WIFI_BW_HT20;
+  esp_wifi_get_bandwidth(sta ? WIFI_IF_STA : WIFI_IF_AP, &b);
+  static const char* st[] = {"sta (connecting)", "sta (connected)", "ap"};
+  s.printf("mode=%s\n", st[wst]);
+  s.printf("ip=%s\n", (sta ? WiFi.localIP() : WiFi.softAPIP()).toString().c_str());
+  s.printf("hostname=%s.local\n", HOSTNAME);
+  s.printf("ap_ssid=%s\n", cfg.apSsid.c_str());
+  s.printf("ap_password=%s\n", cfg.apPass.c_str());
+  s.printf("sta_ssid=%s\n", staEnabled() ? cfg.staSsid.c_str() : "(off)");
+  s.printf("sta_timeout=%u (%u s)\n", cfg.staTimeout, cycleS(cfg.staTimeout));
+  if (wst == W_STA_OK) s.printf("sta_rssi=%d dBm\n", WiFi.RSSI());
+  if (cfg.channel) s.printf("channel=%u", cfg.channel); else s.print("channel=auto");
+  s.printf(" (current %u)\n", WiFi.channel());
+  s.printf("power=%.2f dBm\n", actualPowerDbm());
+  s.printf("bandwidth=%u MHz (set %u)\n", b == WIFI_BW_HT40 ? 40 : 20, cfg.bw);
+  s.printf("deepsleep=%u s%s\n", cfg.sleepS, cfg.sleepS ? "" : " (off)");
+  s.printf("firmware_version=%s (%s %s)\n", FW_VERSION, __DATE__, __TIME__);
+  reply(s, "OK\n");
+}
+
+// ---------------- ESP32 firmware update ----------------
+static void fwUpdate(Stream& s, uint32_t size) {
+  bool ok = Update.begin(size, U_FLASH);
+  String err = ok ? "" : Update.errorString();
+  uint32_t done = 0;
+  ledSet(true);
+  while (done < size) {                                  // always drain the payload
+    size_t n = min((uint32_t)MAX_BYTES, size - done);
+    if (!readN(s, tdiBuf, n, 10000)) {
+      if (ok) Update.abort();
+      s.printf("ERR timeout at %u/%u\n", done, size);
+      return;
+    }
+    if (ok && Update.write(tdiBuf, n) != n) { ok = false; err = Update.errorString(); Update.abort(); }
+    done += n;
+    lastActivity = millis();
+  }
+  if (ok && !Update.end(true)) { ok = false; err = Update.errorString(); }
+  if (!ok) { s.printf("ERR %s\n", err.c_str()); if (&s == &client) s.flush(); return; }
+  s.printf("%u B written\n", size);
+  rebootReply(s);
+}
+
+// ---------------- Text commands ----------------
+// Reads until ':' (outside "[...]", or right after "]"). Returns false on timeout/overflow.
+static bool readCmd(Stream& s, char* out, size_t len) {
+  bool br = false;
+  for (size_t i = 0; i < len - 1; i++) {
+    uint8_t c;
+    if (!readN(s, &c, 1)) return false;
+    if (c == ':' && (!br || (i > 0 && out[i - 1] == ']'))) { out[i] = 0; return true; }
+    if (c == '[') br = true;
+    out[i] = c;
+  }
+  return false;
+}
+
+// "name[arg]" -> name, arg ; "name" -> name, nullptr
+static bool splitCmd(char* cmd, char** arg) {
+  char* b = strchr(cmd, '[');
+  if (!b) { *arg = nullptr; return true; }
+  size_t L = strlen(cmd);
+  if (cmd[L - 1] != ']') return false;
+  cmd[L - 1] = 0; *b = 0; *arg = b + 1;
+  return true;
+}
+
+// "12k", "4096", "0x800" -> bytes; nullptr -> def; 0 = invalid
+static uint32_t parseSize(const char* a, uint32_t def, uint32_t max) {
+  if (!a) return def;
+  char* e;
+  uint32_t v = strtoul(a, &e, 0);
+  if (*e == 'k' || *e == 'K') { v *= 1024; e++; }
+  if (e == a || *e || v == 0 || v > max) return 0;
+  return v;
+}
+
+static long parseNum(const char* a, long bad) {
+  if (!a || !*a) return bad;
+  char* e;
+  long v = strtol(a, &e, 0);
+  return *e ? bad : v;
+}
+
+static bool validSsid(const char* p) { size_t l = strlen(p); return l >= 1 && l <= 32; }
+static bool validPass(const char* p) { size_t l = strlen(p); return l == 0 || (l >= 8 && l <= 63); }
+static bool sleepOk(uint32_t sleepS, uint16_t staTo) { return !sleepS || sleepS > 2 * cycleS(staTo); }
+
+static void handleText(Stream& s, char* cmd) {
+  char* arg;
+  if (!splitCmd(cmd, &arg)) { reply(s, "ERR syntax\n"); return; }
+
+  // --- I2C ---
+  if (!strcmp(cmd, "i2cinfo")) { i2cInfo(s); return; }
+  if (!strcmp(cmd, "i2cdump") || !strcmp(cmd, "i2cread")) {
+    bool raw = cmd[3] == 'r';
+    uint32_t len = parseSize(arg, CAPTURE_SIZE, CAPTURE_SIZE);
+    if (!len) { if (!raw) reply(s, "bad size (1..32k)\n"); return; }
+    fpgaRead(s, len, raw);
+    return;
+  }
+
+  // --- Wi-Fi ---
+  if (!strcmp(cmd, "wifiinfo")) { wifiInfo(s); return; }
+
+  if (!strcmp(cmd, "wifiap")) {
+    char* p = arg ? strchr(arg, ':') : nullptr;
+    if (!p) { reply(s, "ERR use wifiap[ssid:password]\n"); return; }
+    *p++ = 0;
+    if (!validSsid(arg) || !validPass(p)) { reply(s, "ERR ssid 1..32, password empty or 8..63\n"); return; }
+    cfg.apSsid = arg; cfg.apPass = p;
+    saveCfg(); rebootReply(s); return;
+  }
+
+  if (!strcmp(cmd, "wifista")) {
+    if (arg && !strcmp(arg, "off")) { cfg.staSsid = ""; cfg.staPass = ""; saveCfg(); rebootReply(s); return; }
+    char* p1 = arg ? strchr(arg, ':') : nullptr;
+    char* p2 = arg ? strrchr(arg, ':') : nullptr;
+    if (!p1 || p1 == p2) { reply(s, "ERR use wifista[ssid:password:timeout] or wifista[off]\n"); return; }
+    *p1 = 0; *p2 = 0;
+    long to = parseNum(p2 + 1, -1);
+    if ((to != 0 && (to < 5 || to > 3600)) || !validSsid(arg) || !validPass(p1 + 1)) {
+      reply(s, "ERR ssid 1..32, password empty or 8..63, timeout 0|5..3600\n"); return;
+    }
+    if (!sleepOk(cfg.sleepS, to)) {
+      s.printf("ERR deepsleeptime (%u s) must be > 2*timeout (%u s)\n", cfg.sleepS, 2 * cycleS(to));
+      return;
+    }
+    cfg.staSsid = arg; cfg.staPass = p1 + 1; cfg.staTimeout = to;
+    saveCfg(); rebootReply(s); return;
+  }
+
+  if (!strcmp(cmd, "wifichannel")) {
+    long ch = (arg && !strcmp(arg, "auto")) ? 0 : parseNum(arg, -1);
+    if (ch < 0 || ch > 13) { reply(s, "ERR use wifichannel[auto|1..13]\n"); return; }
+    cfg.channel = ch; saveCfg();
+    if (wst != W_AP) reply(s, "OK (used in AP mode)\n"); else rebootReply(s);
+    return;
+  }
+
+  if (!strcmp(cmd, "wifibandwidth")) {
+    long bw = parseNum(arg, -1);
+    if (bw != 20 && bw != 40) { reply(s, "ERR use wifibandwidth[20|40]\n"); return; }
+    cfg.bw = bw; saveCfg(); rebootReply(s); return;
+  }
+
+  if (!strcmp(cmd, "wifipower")) {
+    if (!arg) {                                          // list supported levels
+      s.print("levels:");
+      for (int8_t l : PWR_LEVELS) s.printf(" %.2f", l / 4.0f);
+      reply(s, " dBm\nOK\n"); return;
+    }
+    char* e = nullptr;
+    float dbm = strtof(arg, &e);
+    if (e == arg || *e || dbm < 2 || dbm > 20) { reply(s, "ERR use wifipower[2..20]\n"); return; }
+    cfg.powerQ = nearestPower(dbm);
+    applyPower(); saveCfg();
+    s.printf("power=%.2f dBm (saved)\n", actualPowerDbm());
+    reply(s, "OK\n"); return;
+  }
+
+  if (!strcmp(cmd, "wifiupdate")) {
+    uint32_t size = parseSize(arg, 0, 4UL * 1024 * 1024);
+    if (!size) { reply(s, "ERR use wifiupdate[size]\n"); return; }
+    fwUpdate(s, size); return;
+  }
+
+  // --- Power ---
+  if (!strcmp(cmd, "deepsleeptime")) {
+    long t = parseNum(arg, -1);
+    uint32_t minS = 2 * cycleS(cfg.staTimeout);
+    if (t < 0 || t > MAX_SLEEP_S || !sleepOk(t, cfg.staTimeout)) {
+      s.printf("ERR use deepsleeptime[0|%u..%u]\n", minS + 1, MAX_SLEEP_S); return;
+    }
+    cfg.sleepS = t; saveCfg(); lastActivity = millis();   // applied now and saved
+    s.printf("deepsleep=%ld s (saved)\n", t);
+    reply(s, "OK\n"); return;
+  }
+
+  reply(s, "ERR unknown command\n");
+}
+
+static void goSleep() {
+  LOG("Deep sleep\n");
+  if (client) client.stop();
+  MDNS.end();
+  WiFi.mode(WIFI_OFF);
+  Wire.end();
+  ledSet(false);
+  for (int p : {PIN_TMS, PIN_TCK, PIN_TDI, PIN_SDA, PIN_SCL, PIN_LED}) pinMode(p, INPUT);  // release
+  esp_deep_sleep_start();                                // wake: reset or power cycle only
+}
+
 // ---------------- XVC ----------------
 // Returns false on protocol/link error (caller should drop the session)
 static bool handleXvc(Stream& s) {
@@ -300,18 +635,11 @@ static bool handleXvc(Stream& s) {
     return writeN(s, (const uint8_t*)info, sizeof(info) - 1);
   }
 
-  if (c == 'i') {
-    char cmd[24];
-    if (!readCmd(s, cmd, sizeof(cmd))) return true;       // garbage: resync
-    if (!strcmp(cmd, "2cinfo")) { i2cInfo(s); return true; }
-
-    bool dump = !strncmp(cmd, "2cdump", 6);
-    bool read = !strncmp(cmd, "2cread", 6);
-    if (dump || read) {
-      uint32_t len = parseSize(cmd + 6, CAPTURE_SIZE);
-      if (!len) { if (dump) s.print("bad size (1..32k)\n"); return true; }
-      fpgaRead(s, len, read);
-    }
+  if (c == 'i' || c == 'w' || c == 'd') {                // i2c*, wifi*, deepsleeptime
+    char cmd[CMD_LEN];
+    cmd[0] = c;
+    if (!readCmd(s, cmd + 1, sizeof(cmd) - 1)) return true;  // garbage: resync
+    handleText(s, cmd);
     return true;
   }
 
@@ -366,6 +694,8 @@ void setup() {
   digitalWrite(PIN_TCK, LOW);
   digitalWrite(PIN_TMS, HIGH);
   digitalWrite(PIN_TDI, LOW);
+  pinMode(PIN_LED, OUTPUT);
+  ledSet(false);
 
   setCpuFrequencyMhz(160);                               // Wi-Fi needs >= 80 MHz
 
@@ -380,45 +710,51 @@ void setup() {
   gpio_pullup_en((gpio_num_t)PIN_SDA);    // use the board's 2.9 V pull-ups
   gpio_pullup_en((gpio_num_t)PIN_SCL);
 
-  WiFi.mode(WIFI_AP);
-  WiFi.softAP(AP_SSID, AP_PASS, 11);                         // IP 192.168.4.1
-  esp_wifi_set_bandwidth(WIFI_IF_AP, WIFI_BW_HT40);          // Set 40 MHz bandwidth
-  WiFi.setSleep(false);                                      // low latency
-  WiFi.setTxPower(TX_POWER);
-  server.begin();
-  server.setNoDelay(true);
+  loadCfg();
+  WiFi.persistent(false);                  // credentials live in our NVS namespace
+  startWiFi();                             // STA (if set) <-> AP cycle
 
   tapReset();
   delay(500);
   flushIn(Serial);
+  lastActivity = millis();
 }
 
 void loop() {
+  ArduinoOTA.handle();
+
   WiFiClient nc = server.accept();
   if (nc) {
     if (client) client.stop();
     client = nc;
     client.setNoDelay(true);
     usbActive = false;
+    lastActivity = millis();
     LOG("--------------------------------------------------------------\n");
     LOG("XVC client connected: %s\n", client.remoteIP().toString().c_str());
-    LOG("Wi-Fi TX_POWER: %i\n", WiFi.getTxPower());
+    LOG("Wi-Fi TX_POWER: %.2f dBm\n", actualPowerDbm());
     LOG("--------------------------------------------------------------\n");
-    // flushIn(client);
     tapReset();                                          // known state per session
   }
 
   if (client && client.connected()) {
     while (client.available()) {
+      lastActivity = millis();
       if (!handleXvc(client)) { client.stop(); LOG("XVC session dropped\n"); break; }
     }
   } else {
     if (client) { client.stop(); LOG("XVC client disconnected\n"); }
     while (Serial.available()) {
       usbActive = true;
+      lastActivity = millis();
       if (!handleXvc(Serial)) { flushIn(Serial); break; }
     }
   }
+
+  wifiTick();
+  ledTick();
+
+  if (cfg.sleepS && millis() - lastActivity > cfg.sleepS * 1000UL) goSleep();
   delay(0);
 }
 

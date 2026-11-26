@@ -9,8 +9,8 @@ built on an **ESP32-C3 SuperMini** soldered inside the scope. It programs the An
 ![ESP32-C3 SuperMini on the FNIRSI-1013D board](assets/ESP32-C3_on_board.jpg)
 
 This project grew out of my earlier [ESP32_FPGA_Updater](https://github.com/JuniorPolegato/ESP32_FPGA_Updater),
-which used an **ESP32-S3** as a USB-to-JTAG bridge. ESP-1013DW adds **OTA FPGA updates over Wi-Fi**
-and an **I2C link** for reading sample data and more.
+which used an **ESP32-S3** as a USB-to-JTAG bridge. ESP-1013DW adds **OTA FPGA updates over Wi-Fi**,
+an **I2C link** for reading sample data, **Wi-Fi management** and **OTA updates of its own firmware**.
 
 ## Demo videos
 
@@ -28,11 +28,18 @@ and an **I2C link** for reading sample data and more.
   - [JTAG connector (CON2)](#jtag-connector-con2)
   - [Wiring](#wiring)
   - [Power: the red wire](#power-the-red-wire)
+  - [Status LED](#status-led)
 - [Repository layout](#repository-layout)
 - [Build & flash](#build--flash-platformio)
+- [Quick start (tested)](#quick-start-tested)
 - [openFPGALoader (patched)](#openfpgaloader-patched)
 - [Usage](#usage)
-- [I2C commands](#i2c-commands)
+- [Commands](#commands)
+  - [I2C commands](#i2c-commands)
+  - [Wi-Fi commands](#wi-fi-commands)
+  - [STA / AP cycle](#sta--ap-cycle)
+  - [ESP32 firmware update (OTA)](#esp32-firmware-update-ota)
+  - [Deep sleep](#deep-sleep)
 - [FPGA test design](#fpga-test-design)
 - [Test results](#test-results)
 - [Troubleshooting](#troubleshooting)
@@ -47,8 +54,13 @@ and an **I2C link** for reading sample data and more.
 - Flash and SRAM programming of EF2 FPGAs with openFPGALoader
 - I2C diagnostics: bus recovery, scan, bit-banged ACK test, read check
 - I2C memory dump with selectable size: about **39 kB/s at 400 kHz**
-- Wi-Fi AP mode, HT40, low TX power (2 dBm) for bench use
-- XVC and I2C commands share one port
+- Wi-Fi **AP** or **STA**, with an automatic **STA ⇄ AP cycle**, mDNS name `esp-1013dw.local`
+- Configurable SSID/password, channel (fixed or auto), bandwidth (HT20/HT40) and TX power
+- All settings stored in flash (NVS), so they survive reboots
+- **ESP32-C3 firmware OTA**: `wifiupdate` (Wi-Fi/USB) or ArduinoOTA (`pio run -t upload`)
+- Optional **deep sleep** after a period with no activity
+- Status LED for the Wi-Fi state
+- XVC and all text commands share one port
 
 ## Hardware
 
@@ -97,12 +109,24 @@ The ESP32-C3 SuperMini is soldered directly onto CON2 and the board's I2C bus. I
 > runs from the JTAG 3V3 pin. **Unplug it** before programming the ESP32 or using it over USB, so the
 > scope's 3V3 and the USB 3V3 are never connected together.
 
+### Status LED
+The SuperMini's onboard LED (GPIO 8, active low) shows the Wi-Fi state:
+
+| State | LED |
+|---|---|
+| STA connecting | Blinks 2 times per second |
+| STA connected | Off |
+| AP, no client | Blinks 1 time per second |
+| AP, client connected | On |
+| Firmware update | On |
+| Deep sleep | Off |
+
 ## Repository layout
 ```text
 ESP-1013DW/
 ├── platformio.ini
 ├── src/
-│   └── main.cpp                         # XVC server + I2C tools
+│   └── main.cpp                         # XVC server, I2C tools, Wi-Fi management, OTA
 ├── i2c_test/
 │   ├── i2c_mem.v                        # I2C slave test design (0x42)
 │   ├── i2c_test.v                       # top module
@@ -116,9 +140,92 @@ ESP-1013DW/
 ```
 
 ## Build & flash (PlatformIO)
+The first flash must be done over USB (red wire **disconnected**):
 ```bash
 pio run -e esp32c3 -t upload --port=/dev/ttyACM0
 ```
+To erase the whole flash first (this also resets all settings to the defaults):
+```bash
+pio pkg exec -p tool-esptoolpy -- esptool.py --chip esp32c3 --port /dev/ttyACM0 erase_flash
+```
+After that, update over the air (see [ESP32 firmware update](#esp32-firmware-update-ota)).
+The partition table needs two OTA app slots. The default 4 MB table has them:
+```ini
+board_build.partitions = default.csv
+```
+
+## Quick start (tested)
+
+**1. First flash over USB** (red wire **disconnected**). Erasing also clears NVS, so all settings go back to the defaults.
+```bash
+~/.platformio/penv/bin/pio pkg exec -p tool-esptoolpy -- esptool.py --chip esp32c3 --port /dev/ttyACM0 erase_flash
+~/.platformio/penv/bin/pio run -e esp32c3 -t upload --port=/dev/ttyACM0
+```
+
+**2. Connect to the `ESP32-XVC` Wi-Fi network** (password `xvc12345`) and check that the ESP32 is reachable:
+```bash
+avahi-resolve -4 -n esp-1013dw.local      # expect 192.168.4.1
+avahi-browse -rt _xvc._tcp                # finds the XVC service
+```
+
+**3. Update the ESP32-C3 over Wi-Fi (espota).** It reboots when the update finishes.
+```bash
+~/.platformio/penv/bin/pio run -e esp32c3_ota -t upload --upload-port esp-1013dw.local
+```
+
+**4. Reconnect to `ESP32-XVC`** and check again:
+```bash
+avahi-resolve -4 -n esp-1013dw.local      # expect 192.168.4.1
+avahi-browse -rt _xvc._tcp
+```
+
+**5. First config.** `wifipower` takes effect now; `wifibandwidth` reboots the ESP32.
+```bash
+echo -n "wifiinfo:"           | nc esp-1013dw.local 2542 -w 3
+echo -n "wifipower[20]:"      | nc esp-1013dw.local 2542 -w 3
+echo -n "wifibandwidth[40]:"  | nc esp-1013dw.local 2542 -w 3
+```
+
+**6. Reconnect to `ESP32-XVC`** and set the channel (this reboots the ESP32):
+```bash
+echo -n "wifiinfo:"           | nc esp-1013dw.local 2542 -w 3
+echo -n "wifichannel[auto]:"  | nc esp-1013dw.local 2542 -w 3
+```
+
+**7. Reconnect to `ESP32-XVC`** and set your own AP name and password (this reboots the ESP32):
+```bash
+echo -n "wifiinfo:"                     | nc esp-1013dw.local 2542 -w 3
+echo -n "wifiap[ESP-1013DW:secret123]:" | nc esp-1013dw.local 2542 -w 3
+```
+
+**8. Connect to the new `ESP-1013DW` network:**
+```bash
+avahi-resolve -4 -n esp-1013dw.local      # expect 192.168.4.1
+avahi-browse -rt _xvc._tcp
+```
+
+**9. Set your WLAN.** The password is not echoed, and the ESP32 reboots afterwards.
+```bash
+echo -n "wifiinfo:" | nc esp-1013dw.local 2542 -w 3
+echo -n "WLAN SSID: "; read ssid; \
+    echo -n "WLAN password: "; read -s passwd; echo; \
+    echo -n "WLAN timeout (s, 0 = 180): "; read timeout; \
+    echo -n "wifista[$ssid:$passwd:$timeout]:" | nc esp-1013dw.local 2542 -w 3
+```
+
+**10. Connect your PC to your WLAN.** The ESP32 should join it within `timeout`:
+```bash
+avahi-resolve -4 -n esp-1013dw.local      # expect a WLAN IP
+avahi-browse -rt _xvc._tcp
+```
+
+**11. Done:**
+```bash
+echo -n "wifiinfo:" | nc esp-1013dw.local 2542 -w 3
+```
+
+> If the ESP32 can't join the WLAN, it falls back to the `ESP-1013DW` AP after `timeout`.
+> See [STA / AP cycle](#sta--ap-cycle).
 
 ## openFPGALoader (patched)
 ```bash
@@ -134,9 +241,13 @@ In the examples below, `openFPGALoader` means `openFPGALoader/build/openFPGALoad
 ## Usage
 
 ### Wi-Fi (OTA)
-Connect to the AP **`ESP32-XVC`** (password `xvc12345`). The server runs at `192.168.4.1:2542`.
+By default the ESP32 starts an AP named **`ESP32-XVC`** (password `xvc12345`). The server runs at `192.168.4.1:2542`.
 ```bash
 openFPGALoader -c xvc-client --ip 192.168.4.1 --port 2542 --freq 1M -f FPGA.bit
+```
+In **STA** mode, use the IP that `wifiinfo:` shows, or resolve the mDNS name:
+```bash
+avahi-resolve -4 -n esp-1013dw.local
 ```
 
 ### USB
@@ -165,8 +276,12 @@ Writing: [==================================================] 100.00%
 Done
 ```
 
-## I2C commands
-These are sent over the same port as XVC (`HOST` = `192.168.4.1` for Wi-Fi or `127.0.0.1` for USB).
+## Commands
+All commands are sent over the XVC port, in the form `name:` or `name[args]:`.
+`HOST` is `192.168.4.1` (AP), the STA IP, `esp-1013dw.local`, or `127.0.0.1` (USB through `socat`).
+Text commands answer with `OK` or with `ERR <reason>`. All settings are **saved in flash**.
+
+### I2C commands
 
 | Command | Description |
 |---|---|
@@ -181,6 +296,112 @@ echo -n "i2cdump[12k]:" | nc HOST 2542 -w 3
 echo -n "i2cread[12k]:" | nc HOST 2542 -w 3 > dump.bin
 ```
 
+### Wi-Fi commands
+
+| Command | Description | Applies |
+|---|---|---|
+| `wifiinfo:` | Mode, IP, AP SSID/password, STA SSID/timeout, channel, power, bandwidth, deep sleep, firmware version | — |
+| `wifiap[ssid:password]:` | AP SSID and password (empty password = open AP; otherwise 8–63 chars) | reboot |
+| `wifista[ssid:password:timeout]:` | Join a network. `timeout` is `0` (= 180 s) or 5–3600 s. See [STA / AP cycle](#sta--ap-cycle) | reboot |
+| `wifista[off]:` | Turn STA off (AP only) | reboot |
+| `wifichannel[auto\|n]:` | AP channel `1`–`13`, or `auto` (least busy of 1/6/11) | reboot (in AP mode) |
+| `wifibandwidth[20\|40]:` | HT20 or HT40 | reboot |
+| `wifipower[n]:` | TX power in dBm (2–20), rounded to the nearest level: 2, 5, 7, 8.5, 11, 13, 14, 15, 16.5, 18, 20 | now |
+| `wifipower:` | List the supported power levels | — |
+
+Defaults: AP `ESP32-XVC` / `xvc12345`, channel 11, HT40, 2 dBm, STA off, timeout 0 (180 s), deep sleep off.
+
+```bash
+echo -n "wifiinfo:"                      | nc HOST 2542 -w 3
+echo -n "wifiap[MyScope:secret123]:"     | nc HOST 2542 -w 3
+echo -n "wifista[HomeNet:pass1234:0]:"   | nc HOST 2542 -w 3
+echo -n "wifista[off]:"                  | nc HOST 2542 -w 3
+echo -n "wifichannel[auto]:"             | nc HOST 2542 -w 3
+echo -n "wifibandwidth[20]:"             | nc HOST 2542 -w 3
+echo -n "wifipower[8.5]:"                | nc HOST 2542 -w 3
+echo -n "wifipower:"                     | nc HOST 2542 -w 3
+```
+
+Example `wifiinfo:` output:
+```text
+mode=ap
+ip=192.168.4.1
+hostname=esp-1013dw.local
+ap_ssid=ESP32-XVC
+ap_password=xvc12345
+sta_ssid=(off)
+sta_timeout=0 (180 s)
+channel=11 (current 11)
+power=2.00 dBm
+bandwidth=40 MHz (set 40)
+deepsleep=0 s (off)
+firmware_version=1.2.0 (Nov 26 2026 00:41:50)
+OK
+```
+
+> **Rules for arguments:** the SSID can't contain `:`, and the password can't contain `]:`.
+> A TX power of 2 dBm is only enough at short range. Increase it if you use STA with a distant router.
+
+### STA / AP cycle
+When STA is set, the ESP32 alternates between the two modes. Each phase lasts `sta_timeout` (`0` = 180 s):
+
+```text
+        ┌──────────── fails for timeout ────────────┐
+        │                                           ▼
+ [STA connecting] ──connected──► [STA OK]      [AP, no client]
+        ▲                          │ link lost        │
+        │                          └──► STA connecting│
+        └────────── no client for timeout ────────────┘
+```
+
+- **STA connecting:** if it can't connect within `sta_timeout`, it switches to AP.
+- **STA OK:** if the link drops, it goes back to *connecting* and the timer restarts.
+- **AP:** while a client is connected (a Wi-Fi station or an XVC session), it stays in AP.
+  After `sta_timeout` with no client, it tries STA again.
+- With STA **off**, the ESP32 stays in AP mode.
+
+### ESP32 firmware update (OTA)
+Both methods write to the inactive OTA slot and verify the image. If an update fails, the old firmware stays active.
+
+**1. `wifiupdate[SIZE]:` (Wi-Fi or USB, needs only `nc`)**
+The command must be followed by exactly `SIZE` bytes of the firmware. The ESP32 answers `OK rebooting` and restarts.
+```bash
+pio run -e esp32c3
+FW=.pio/build/esp32c3/firmware.bin
+{ printf 'wifiupdate[%d]:' "$(stat -c%s "$FW")"; cat "$FW"; } | nc HOST 2542 -w 10
+```
+
+**2. ArduinoOTA (Wi-Fi, from PlatformIO)**
+`platformio.ini` already has this env:
+```ini
+[env:esp32c3_ota]
+extends = env:esp32c3
+upload_protocol = espota
+upload_port = esp-1013dw.local       ; or 192.168.4.1 (AP) / the STA IP
+upload_flags =
+    --auth=xvc54321                  ; = OTA_PASS in main.cpp
+    --port=3232
+    --host_port=3233                 ; fixed reply port (firewall)
+```
+Then:
+```bash
+pio run -e esp32c3_ota -t upload
+```
+It uses port 3232 on the ESP32 and port 3233 for the reply. Allow TCP 3233 in your firewall.
+
+### Deep sleep
+
+| Command | Description | Applies |
+|---|---|---|
+| `deepsleeptime[s]:` | Sleep after `s` seconds with no commands or XVC traffic. `0` = off (default). Must be **> 2 × sta_timeout** (default: > 360 s), maximum 604800 | now |
+
+```bash
+echo -n "deepsleeptime[600]:" | nc HOST 2542 -w 3
+```
+The 2× rule makes sure there is a full STA + AP cycle before the ESP32 sleeps. `wifista` also checks this rule
+when you change the timeout. Before sleeping, the ESP32 releases the JTAG, I2C and LED pins (high-Z).
+Only a **reset or power cycle** wakes it (for example, turning the scope off and on again).
+
 ## FPGA test design
 `i2c_test/i2c_mem.v` is an I2C slave at **0x42** with a 15-bit auto-increment pointer.
 Write 2 bytes to set the pointer, then read sequentially. The data is a fake pattern used to check reads:
@@ -192,8 +413,7 @@ x = (a \cdot \mathrm{0x6D2B}) \bmod 2^{16},\quad d = (x \gg 8) \oplus (x \mathbi
 To rebuild it, open `i2c_test/i2c_test.al` in **Anlogic TD**, apply `i2c_test.adc`, and run Generate Bitstream.
 A prebuilt `i2c_test.bit` is included. Load it into **SRAM**; it is lost on power-off, so the stock firmware stays safe:
 ```bash
-# connected to the ESP AP (or on the same WLAN, using its IP)
-openFPGALoader -c xvc-client --ip 192.168.4.1 --port 2542 -m i2c_test/i2c_test.bit
+openFPGALoader -c xvc-client --ip HOST --port 2542 -m i2c_test/i2c_test.bit
 ```
 
 ## Test results
@@ -268,6 +488,14 @@ $ hexdump dump.bin | head -4
 | `idle: SDA=0` | Bus stuck; `i2cinfo:` runs a 9-clock recovery first |
 | ESP32 resets or Wi-Fi drops | Check the 1000 µF + 100 nF caps; keep the TX power low |
 | Weird behavior on USB | Unplug the red wire |
+| Can't find the ESP after `wifista` | Watch the LED. A fast blink means it's still trying STA; a slow blink means it's in AP mode. Or run `wifiinfo:` over USB |
+| Forgot the AP password | Run `wifiinfo:` over USB, or set a new one with `wifiap[...]` |
+| STA connects but the link is weak | Raise the power, e.g. `wifipower[11]:` |
+| `deepsleeptime` answers `ERR` | The value must be greater than 2 × `sta_timeout` |
+| `wifiupdate` answers `ERR` | Check the `SIZE` value and the partition table (it needs two OTA slots) |
+| `espota` times out | Check the IP, `--auth`, and the firewall (port 3232 plus TCP 3233) |
+| ESP doesn't answer, LED off | It may be in deep sleep: power-cycle the scope, then send `deepsleeptime[0]:` |
+| Everything is misconfigured | Erase the flash over USB and flash again (see [Quick start](#quick-start-tested)) |
 
 ## Next steps
 Integrate I2C into the full FPGA source so it returns **real ADC sample data**:
