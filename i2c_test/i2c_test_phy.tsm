@@ -1,0 +1,184 @@
+ef2_4
+13 23 411 526 20134 0 0
+12.632 0.433 i2c_rtc_master_sr ef2_4 EF2L45LG144B Detail 7 1
+clock: clk
+13 20134 526 2
+Setup check
+23 3
+Endpoint: _al_u480|reg11_b5
+23 12.632000 121 3
+Timing path: _al_u428|op_done_reg.clk->_al_u480|reg11_b5
+_al_u428|op_done_reg.clk
+_al_u480|reg11_b5
+25 12.632000 22.922000 10.290000 8 8
+op_done _al_u512|_al_u273.e[0]
+_al_u273_o _al_u274|_al_u474.c[1]
+_al_u274_o _al_u447|_al_u535.c[1]
+_al_u447_o _al_u547.a[0]
+_al_u547_o _al_u549|_al_u548.a[0]
+_al_u548_o _al_u549|_al_u548.a[1]
+_al_u549_o _al_u551|_al_u550.e[1]
+_al_u551_o _al_u480|reg11_b5.c[0]
+
+Timing path: _al_u254|op_ack_ok_reg.clk->_al_u480|reg11_b5
+_al_u254|op_ack_ok_reg.clk
+_al_u480|reg11_b5
+65 12.715000 22.922000 10.207000 8 8
+op_ack_ok _al_u512|_al_u273.d[0]
+_al_u273_o _al_u274|_al_u474.c[1]
+_al_u274_o _al_u447|_al_u535.c[1]
+_al_u447_o _al_u547.a[0]
+_al_u547_o _al_u549|_al_u548.a[0]
+_al_u548_o _al_u549|_al_u548.a[1]
+_al_u549_o _al_u551|_al_u550.e[1]
+_al_u551_o _al_u480|reg11_b5.c[0]
+
+Timing path: _al_u428|op_done_reg.clk->_al_u480|reg11_b5
+_al_u428|op_done_reg.clk
+_al_u480|reg11_b5
+105 12.834000 22.922000 10.088000 8 8
+op_done _al_u512|_al_u273.e[0]
+_al_u273_o _al_u274|_al_u474.c[1]
+_al_u274_o _al_u447|_al_u535.c[1]
+_al_u447_o _al_u547.c[1]
+_al_u547_o _al_u549|_al_u548.a[0]
+_al_u548_o _al_u549|_al_u548.a[1]
+_al_u549_o _al_u551|_al_u550.e[1]
+_al_u551_o _al_u480|reg11_b5.c[0]
+
+
+Endpoint: _al_u342|reg3_b9
+145 12.868000 373 3
+Timing path: reg3_b3|_al_u396.clk->_al_u342|reg3_b9
+reg3_b3|_al_u396.clk
+_al_u342|reg3_b9
+147 12.868000 22.922000 10.054000 7 12
+op_cnt[3] lt0_4|lt0_3.b[0]
+lt0_c5 lt0_6|lt0_5.fci
+lt0_c7 lt0_8|lt0_7.fci
+lt0_c9 lt0_10|lt0_9.fci
+lt0_c11 lt0_12|lt0_11.fci
+lt0_c13 lt0_14|lt0_13.fci
+lt0_c15 lt0_cout|lt0_15.fci
+n2 _al_u335.a[1]
+_al_u335_o _al_u337|_al_u336.a[0]
+_al_u336_o _al_u337|_al_u336.a[1]
+_al_u337_o _al_u342|reg3_b9.a[1]
+sel12_b9/B1_0_lutinv _al_u342|reg3_b9.d[0]
+
+Timing path: reg3_b3|_al_u396.clk->_al_u342|reg3_b9
+reg3_b3|_al_u396.clk
+_al_u342|reg3_b9
+195 12.868000 22.922000 10.054000 7 12
+op_cnt[3] lt0_4|lt0_3.b[0]
+lt0_c5 lt0_6|lt0_5.fci
+lt0_c7 lt0_8|lt0_7.fci
+lt0_c9 lt0_10|lt0_9.fci
+lt0_c11 lt0_12|lt0_11.fci
+lt0_c13 lt0_14|lt0_13.fci
+lt0_c15 lt0_cout|lt0_15.fci
+n2 _al_u335.a[0]
+_al_u335_o _al_u337|_al_u336.a[0]
+_al_u336_o _al_u337|_al_u336.a[1]
+_al_u337_o _al_u342|reg3_b9.a[1]
+sel12_b9/B1_0_lutinv _al_u342|reg3_b9.d[0]
+
+Timing path: _al_u405|reg3_b2.clk->_al_u342|reg3_b9
+_al_u405|reg3_b2.clk
+_al_u342|reg3_b9
+243 12.883000 22.922000 10.039000 7 13
+op_cnt[2] lt0_2|lt0_1.b[1]
+lt0_c3 lt0_4|lt0_3.fci
+lt0_c5 lt0_6|lt0_5.fci
+lt0_c7 lt0_8|lt0_7.fci
+lt0_c9 lt0_10|lt0_9.fci
+lt0_c11 lt0_12|lt0_11.fci
+lt0_c13 lt0_14|lt0_13.fci
+lt0_c15 lt0_cout|lt0_15.fci
+n2 _al_u335.a[1]
+_al_u335_o _al_u337|_al_u336.a[0]
+_al_u336_o _al_u337|_al_u336.a[1]
+_al_u337_o _al_u342|reg3_b9.a[1]
+sel12_b9/B1_0_lutinv _al_u342|reg3_b9.d[0]
+
+
+Endpoint: reg11_b2|_al_u585
+293 13.031000 121 3
+Timing path: _al_u428|op_done_reg.clk->reg11_b2|_al_u585
+_al_u428|op_done_reg.clk
+reg11_b2|_al_u585
+295 13.031000 22.922000 9.891000 7 7
+op_done _al_u512|_al_u273.e[0]
+_al_u273_o _al_u274|_al_u474.c[1]
+_al_u274_o _al_u447|_al_u535.c[1]
+_al_u447_o _al_u547.a[0]
+_al_u547_o _al_u549|_al_u548.a[0]
+_al_u548_o reg11_b2|_al_u585.a[0]
+_al_u585_o reg11_b2|_al_u585.d[1]
+
+Timing path: _al_u254|op_ack_ok_reg.clk->reg11_b2|_al_u585
+_al_u254|op_ack_ok_reg.clk
+reg11_b2|_al_u585
+333 13.114000 22.922000 9.808000 7 7
+op_ack_ok _al_u512|_al_u273.d[0]
+_al_u273_o _al_u274|_al_u474.c[1]
+_al_u274_o _al_u447|_al_u535.c[1]
+_al_u447_o _al_u547.a[0]
+_al_u547_o _al_u549|_al_u548.a[0]
+_al_u548_o reg11_b2|_al_u585.a[0]
+_al_u585_o reg11_b2|_al_u585.d[1]
+
+Timing path: _al_u428|op_done_reg.clk->reg11_b2|_al_u585
+_al_u428|op_done_reg.clk
+reg11_b2|_al_u585
+371 13.233000 22.922000 9.689000 7 7
+op_done _al_u512|_al_u273.e[0]
+_al_u273_o _al_u274|_al_u474.c[1]
+_al_u274_o _al_u447|_al_u535.c[1]
+_al_u447_o _al_u547.c[1]
+_al_u547_o _al_u549|_al_u548.a[0]
+_al_u548_o reg11_b2|_al_u585.a[0]
+_al_u585_o reg11_b2|_al_u585.d[1]
+
+
+
+Hold check
+409 3
+Endpoint: reg5_b7|reg5_b2
+411 0.433000 1 1
+Timing path: reg5_b1|_al_u533.clk->reg5_b7|reg5_b2
+reg5_b1|_al_u533.clk
+reg5_b7|reg5_b2
+413 0.433000 2.950000 3.383000 1 1
+op_rx[1] reg5_b7|reg5_b2.mi[0]
+
+
+Endpoint: reg0_b2|reg11_b6
+439 0.485000 1 1
+Timing path: reg0_b1|reg4_b2.clk->reg0_b2|reg11_b6
+reg0_b1|reg4_b2.clk
+reg0_b2|reg11_b6
+441 0.485000 2.889000 3.374000 1 1
+sda_s[1] reg0_b2|reg11_b6.mi[1]
+
+
+Endpoint: reg5_b5|reg5_b6
+467 0.494000 1 1
+Timing path: reg5_b3|reg5_b4.clk->reg5_b5|reg5_b6
+reg5_b3|reg5_b4.clk
+reg5_b5|reg5_b6
+469 0.494000 2.889000 3.383000 1 1
+op_rx[4] reg5_b5|reg5_b6.mi[1]
+
+
+
+
+
+Timing group statistics: 
+	Clock constraints: 
+	  Clock Name                                  Min Period     Max Freq           Skew      Fanout            TNS
+	  clk (50.000MHz)                                7.368ns     135.722MHz        0.281ns       124        0.000ns
+	Minimum input arrival time before clock: no constraint path
+	Maximum output required time after clock: no constraint path
+	Maximum combinational path delay: no constraint path
+

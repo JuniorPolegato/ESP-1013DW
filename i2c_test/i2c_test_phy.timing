@@ -1,0 +1,511 @@
+=========================================================================================================
+Auto created by the td v4.6.18154
+@Copy Right: Shanghai Anlogic Infotech, 2011 - 2021.
+Sat Nov 28 21:28:13 2026
+=========================================================================================================
+
+
+Top Model:                i2c_rtc_master_sr                                               
+Device:                   ef2_4                                                           
+Timing Constraint File:   i2c_test.sdc                                                    
+STA Level:                Detail                                                          
+Process parameter::       TT  1.10v  85C                                                  
+
+=========================================================================================================
+Timing constraint:        clock: clk                                                      
+Clock = clk, period 20ns, rising at 0ns, falling at 10ns
+
+526 endpoints analyzed totally, and 20134 paths analyzed
+0 errors detected : 0 setup errors (TNS = 0.000), 0 hold errors (TNS = 0.000)
+Minimum period is 7.368ns
+---------------------------------------------------------------------------------------------------------
+
+Paths for end point _al_u480|reg11_b5 (121 paths)
+---------------------------------------------------------------------------------------------------------
+ Slack (setup check)      12.632 ns                                                       
+ StartPoint:              _al_u428|op_done_reg.clk (rising edge triggered by clock clk)   
+ EndPoint:                _al_u480|reg11_b5.c[0] (rising edge triggered by clock clk)     
+ Clock group:             clk                                                             
+
+ Point                                                       Type                     Incr           Info
+---------------------------------------------------------------------------------------------------------
+ _al_u428|op_done_reg.clk                                    clock                   3.120
+ launch clock edge                                           clock                   0.000
+ _al_u428|op_done_reg.q[0]                                   cell                    0.146
+ _al_u512|_al_u273.e[0] (op_done)                            net (fanout = 42)       0.615 i2c_rtc_master_sr.v(57)
+ _al_u512|_al_u273.f[0]                                      cell                    0.294
+ _al_u274|_al_u474.c[1] (_al_u273_o)                         net (fanout = 23)       0.475               
+ _al_u274|_al_u474.f[1]                                      cell                    0.262
+ _al_u447|_al_u535.c[1] (_al_u274_o)                         net (fanout = 7)        0.743               
+ _al_u447|_al_u535.f[1]                                      cell                    0.262
+ _al_u547.a[0] (_al_u447_o)                                  net (fanout = 9)        0.755               
+ _al_u547.fx[0]                                              cell                    0.647
+ _al_u549|_al_u548.a[0] (_al_u547_o)                         net (fanout = 2)        0.528               
+ _al_u549|_al_u548.f[0]                                      cell                    0.427
+ _al_u549|_al_u548.a[1] (_al_u548_o)                         net (fanout = 2)        0.166               
+ _al_u549|_al_u548.f[1]                                      cell                    0.427
+ _al_u551|_al_u550.e[1] (_al_u549_o)                         net (fanout = 1)        0.477               
+ _al_u551|_al_u550.f[1]                                      cell                    0.294
+ _al_u480|reg11_b5.c[0] (_al_u551_o)                         net (fanout = 1)        0.166 i2c_rtc_master_sr.v(47)
+ _al_u480|reg11_b5                                           path2reg0               0.486
+ Arrival time                                                                       10.290 (8 lvl)
+                                                                                          (62% logic, 38% net)
+
+ _al_u480|reg11_b5.clk                                                               2.794
+ capture clock edge                                                                 20.000
+ cell setup                                                                         -0.116
+ clock uncertainty                                                                  -0.000
+ clock recovergence pessimism                                                        0.244
+ Required time                                                                      22.922
+---------------------------------------------------------------------------------------------------------
+ Slack                                                                           12.632 ns
+
+---------------------------------------------------------------------------------------------------------
+
+ Slack (setup check)      12.715 ns                                                       
+ StartPoint:              _al_u254|op_ack_ok_reg.clk (rising edge triggered by clock clk) 
+ EndPoint:                _al_u480|reg11_b5.c[0] (rising edge triggered by clock clk)     
+ Clock group:             clk                                                             
+
+ Point                                                       Type                     Incr           Info
+---------------------------------------------------------------------------------------------------------
+ _al_u254|op_ack_ok_reg.clk                                  clock                   3.120
+ launch clock edge                                           clock                   0.000
+ _al_u254|op_ack_ok_reg.q[0]                                 cell                    0.146
+ _al_u512|_al_u273.d[0] (op_ack_ok)                          net (fanout = 24)       0.552 i2c_rtc_master_sr.v(56)
+ _al_u512|_al_u273.f[0]                                      cell                    0.274
+ _al_u274|_al_u474.c[1] (_al_u273_o)                         net (fanout = 23)       0.475               
+ _al_u274|_al_u474.f[1]                                      cell                    0.262
+ _al_u447|_al_u535.c[1] (_al_u274_o)                         net (fanout = 7)        0.743               
+ _al_u447|_al_u535.f[1]                                      cell                    0.262
+ _al_u547.a[0] (_al_u447_o)                                  net (fanout = 9)        0.755               
+ _al_u547.fx[0]                                              cell                    0.647
+ _al_u549|_al_u548.a[0] (_al_u547_o)                         net (fanout = 2)        0.528               
+ _al_u549|_al_u548.f[0]                                      cell                    0.427
+ _al_u549|_al_u548.a[1] (_al_u548_o)                         net (fanout = 2)        0.166               
+ _al_u549|_al_u548.f[1]                                      cell                    0.427
+ _al_u551|_al_u550.e[1] (_al_u549_o)                         net (fanout = 1)        0.477               
+ _al_u551|_al_u550.f[1]                                      cell                    0.294
+ _al_u480|reg11_b5.c[0] (_al_u551_o)                         net (fanout = 1)        0.166 i2c_rtc_master_sr.v(47)
+ _al_u480|reg11_b5                                           path2reg0               0.486
+ Arrival time                                                                       10.207 (8 lvl)
+                                                                                          (63% logic, 37% net)
+
+ _al_u480|reg11_b5.clk                                                               2.794
+ capture clock edge                                                                 20.000
+ cell setup                                                                         -0.116
+ clock uncertainty                                                                  -0.000
+ clock recovergence pessimism                                                        0.244
+ Required time                                                                      22.922
+---------------------------------------------------------------------------------------------------------
+ Slack                                                                           12.715 ns
+
+---------------------------------------------------------------------------------------------------------
+
+ Slack (setup check)      12.834 ns                                                       
+ StartPoint:              _al_u428|op_done_reg.clk (rising edge triggered by clock clk)   
+ EndPoint:                _al_u480|reg11_b5.c[0] (rising edge triggered by clock clk)     
+ Clock group:             clk                                                             
+
+ Point                                                       Type                     Incr           Info
+---------------------------------------------------------------------------------------------------------
+ _al_u428|op_done_reg.clk                                    clock                   3.120
+ launch clock edge                                           clock                   0.000
+ _al_u428|op_done_reg.q[0]                                   cell                    0.146
+ _al_u512|_al_u273.e[0] (op_done)                            net (fanout = 42)       0.615 i2c_rtc_master_sr.v(57)
+ _al_u512|_al_u273.f[0]                                      cell                    0.294
+ _al_u274|_al_u474.c[1] (_al_u273_o)                         net (fanout = 23)       0.475               
+ _al_u274|_al_u474.f[1]                                      cell                    0.262
+ _al_u447|_al_u535.c[1] (_al_u274_o)                         net (fanout = 7)        0.743               
+ _al_u447|_al_u535.f[1]                                      cell                    0.262
+ _al_u547.c[1] (_al_u447_o)                                  net (fanout = 9)        0.732               
+ _al_u547.fx[0]                                              cell                    0.468
+ _al_u549|_al_u548.a[0] (_al_u547_o)                         net (fanout = 2)        0.528               
+ _al_u549|_al_u548.f[0]                                      cell                    0.427
+ _al_u549|_al_u548.a[1] (_al_u548_o)                         net (fanout = 2)        0.166               
+ _al_u549|_al_u548.f[1]                                      cell                    0.427
+ _al_u551|_al_u550.e[1] (_al_u549_o)                         net (fanout = 1)        0.477               
+ _al_u551|_al_u550.f[1]                                      cell                    0.294
+ _al_u480|reg11_b5.c[0] (_al_u551_o)                         net (fanout = 1)        0.166 i2c_rtc_master_sr.v(47)
+ _al_u480|reg11_b5                                           path2reg0               0.486
+ Arrival time                                                                       10.088 (8 lvl)
+                                                                                          (62% logic, 38% net)
+
+ _al_u480|reg11_b5.clk                                                               2.794
+ capture clock edge                                                                 20.000
+ cell setup                                                                         -0.116
+ clock uncertainty                                                                  -0.000
+ clock recovergence pessimism                                                        0.244
+ Required time                                                                      22.922
+---------------------------------------------------------------------------------------------------------
+ Slack                                                                           12.834 ns
+
+---------------------------------------------------------------------------------------------------------
+
+Paths for end point _al_u342|reg3_b9 (373 paths)
+---------------------------------------------------------------------------------------------------------
+ Slack (setup check)      12.868 ns                                                       
+ StartPoint:              reg3_b3|_al_u396.clk (rising edge triggered by clock clk)       
+ EndPoint:                _al_u342|reg3_b9.d[0] (rising edge triggered by clock clk)      
+ Clock group:             clk                                                             
+
+ Point                                                       Type                     Incr           Info
+---------------------------------------------------------------------------------------------------------
+ reg3_b3|_al_u396.clk                                        clock                   3.120
+ launch clock edge                                           clock                   0.000
+ reg3_b3|_al_u396.q[1]                                       cell                    0.146
+ lt0_4|lt0_3.b[0] (op_cnt[3])                                net (fanout = 9)        0.775 i2c_rtc_master_sr.v(54)
+ lt0_4|lt0_3.fco                                             cell                    0.655
+ lt0_6|lt0_5.fci (lt0_c5)                                    net (fanout = 1)        0.000               
+ lt0_6|lt0_5.fco                                             cell                    0.076
+ lt0_8|lt0_7.fci (lt0_c7)                                    net (fanout = 1)        0.000               
+ lt0_8|lt0_7.fco                                             cell                    0.076
+ lt0_10|lt0_9.fci (lt0_c9)                                   net (fanout = 1)        0.000               
+ lt0_10|lt0_9.fco                                            cell                    0.076
+ lt0_12|lt0_11.fci (lt0_c11)                                 net (fanout = 1)        0.000               
+ lt0_12|lt0_11.fco                                           cell                    0.076
+ lt0_14|lt0_13.fci (lt0_c13)                                 net (fanout = 1)        0.000               
+ lt0_14|lt0_13.fco                                           cell                    0.076
+ lt0_cout|lt0_15.fci (lt0_c15)                               net (fanout = 1)        0.000               
+ lt0_cout|lt0_15.f[1]                                        cell                    0.371
+ _al_u335.a[1] (n2)                                          net (fanout = 57)       0.795               
+ _al_u335.fx[0]                                              cell                    0.647
+ _al_u337|_al_u336.a[0] (_al_u335_o)                         net (fanout = 2)        0.528               
+ _al_u337|_al_u336.f[0]                                      cell                    0.427
+ _al_u337|_al_u336.a[1] (_al_u336_o)                         net (fanout = 1)        0.166               
+ _al_u337|_al_u336.f[1]                                      cell                    0.427
+ _al_u342|reg3_b9.a[1] (_al_u337_o)                          net (fanout = 1)        0.620               
+ _al_u342|reg3_b9.f[1]                                       cell                    0.443
+ _al_u342|reg3_b9.d[0] (sel12_b9/B1_0_lutinv)                net (fanout = 1)        0.166 i2c_rtc_master_sr.v(54)
+ _al_u342|reg3_b9                                            path2reg0               0.388
+ Arrival time                                                                       10.054 (7 lvl)
+                                                                                          (70% logic, 30% net)
+
+ _al_u342|reg3_b9.clk                                                                2.794
+ capture clock edge                                                                 20.000
+ cell setup                                                                         -0.116
+ clock uncertainty                                                                  -0.000
+ clock recovergence pessimism                                                        0.244
+ Required time                                                                      22.922
+---------------------------------------------------------------------------------------------------------
+ Slack                                                                           12.868 ns
+
+---------------------------------------------------------------------------------------------------------
+
+ Slack (setup check)      12.868 ns                                                       
+ StartPoint:              reg3_b3|_al_u396.clk (rising edge triggered by clock clk)       
+ EndPoint:                _al_u342|reg3_b9.d[0] (rising edge triggered by clock clk)      
+ Clock group:             clk                                                             
+
+ Point                                                       Type                     Incr           Info
+---------------------------------------------------------------------------------------------------------
+ reg3_b3|_al_u396.clk                                        clock                   3.120
+ launch clock edge                                           clock                   0.000
+ reg3_b3|_al_u396.q[1]                                       cell                    0.146
+ lt0_4|lt0_3.b[0] (op_cnt[3])                                net (fanout = 9)        0.775 i2c_rtc_master_sr.v(54)
+ lt0_4|lt0_3.fco                                             cell                    0.655
+ lt0_6|lt0_5.fci (lt0_c5)                                    net (fanout = 1)        0.000               
+ lt0_6|lt0_5.fco                                             cell                    0.076
+ lt0_8|lt0_7.fci (lt0_c7)                                    net (fanout = 1)        0.000               
+ lt0_8|lt0_7.fco                                             cell                    0.076
+ lt0_10|lt0_9.fci (lt0_c9)                                   net (fanout = 1)        0.000               
+ lt0_10|lt0_9.fco                                            cell                    0.076
+ lt0_12|lt0_11.fci (lt0_c11)                                 net (fanout = 1)        0.000               
+ lt0_12|lt0_11.fco                                           cell                    0.076
+ lt0_14|lt0_13.fci (lt0_c13)                                 net (fanout = 1)        0.000               
+ lt0_14|lt0_13.fco                                           cell                    0.076
+ lt0_cout|lt0_15.fci (lt0_c15)                               net (fanout = 1)        0.000               
+ lt0_cout|lt0_15.f[1]                                        cell                    0.371
+ _al_u335.a[0] (n2)                                          net (fanout = 57)       0.795               
+ _al_u335.fx[0]                                              cell                    0.647
+ _al_u337|_al_u336.a[0] (_al_u335_o)                         net (fanout = 2)        0.528               
+ _al_u337|_al_u336.f[0]                                      cell                    0.427
+ _al_u337|_al_u336.a[1] (_al_u336_o)                         net (fanout = 1)        0.166               
+ _al_u337|_al_u336.f[1]                                      cell                    0.427
+ _al_u342|reg3_b9.a[1] (_al_u337_o)                          net (fanout = 1)        0.620               
+ _al_u342|reg3_b9.f[1]                                       cell                    0.443
+ _al_u342|reg3_b9.d[0] (sel12_b9/B1_0_lutinv)                net (fanout = 1)        0.166 i2c_rtc_master_sr.v(54)
+ _al_u342|reg3_b9                                            path2reg0               0.388
+ Arrival time                                                                       10.054 (7 lvl)
+                                                                                          (70% logic, 30% net)
+
+ _al_u342|reg3_b9.clk                                                                2.794
+ capture clock edge                                                                 20.000
+ cell setup                                                                         -0.116
+ clock uncertainty                                                                  -0.000
+ clock recovergence pessimism                                                        0.244
+ Required time                                                                      22.922
+---------------------------------------------------------------------------------------------------------
+ Slack                                                                           12.868 ns
+
+---------------------------------------------------------------------------------------------------------
+
+ Slack (setup check)      12.883 ns                                                       
+ StartPoint:              _al_u405|reg3_b2.clk (rising edge triggered by clock clk)       
+ EndPoint:                _al_u342|reg3_b9.d[0] (rising edge triggered by clock clk)      
+ Clock group:             clk                                                             
+
+ Point                                                       Type                     Incr           Info
+---------------------------------------------------------------------------------------------------------
+ _al_u405|reg3_b2.clk                                        clock                   3.120
+ launch clock edge                                           clock                   0.000
+ _al_u405|reg3_b2.q[0]                                       cell                    0.146
+ lt0_2|lt0_1.b[1] (op_cnt[2])                                net (fanout = 9)        0.775 i2c_rtc_master_sr.v(54)
+ lt0_2|lt0_1.fco                                             cell                    0.564
+ lt0_4|lt0_3.fci (lt0_c3)                                    net (fanout = 1)        0.000               
+ lt0_4|lt0_3.fco                                             cell                    0.076
+ lt0_6|lt0_5.fci (lt0_c5)                                    net (fanout = 1)        0.000               
+ lt0_6|lt0_5.fco                                             cell                    0.076
+ lt0_8|lt0_7.fci (lt0_c7)                                    net (fanout = 1)        0.000               
+ lt0_8|lt0_7.fco                                             cell                    0.076
+ lt0_10|lt0_9.fci (lt0_c9)                                   net (fanout = 1)        0.000               
+ lt0_10|lt0_9.fco                                            cell                    0.076
+ lt0_12|lt0_11.fci (lt0_c11)                                 net (fanout = 1)        0.000               
+ lt0_12|lt0_11.fco                                           cell                    0.076
+ lt0_14|lt0_13.fci (lt0_c13)                                 net (fanout = 1)        0.000               
+ lt0_14|lt0_13.fco                                           cell                    0.076
+ lt0_cout|lt0_15.fci (lt0_c15)                               net (fanout = 1)        0.000               
+ lt0_cout|lt0_15.f[1]                                        cell                    0.371
+ _al_u335.a[1] (n2)                                          net (fanout = 57)       0.795               
+ _al_u335.fx[0]                                              cell                    0.647
+ _al_u337|_al_u336.a[0] (_al_u335_o)                         net (fanout = 2)        0.528               
+ _al_u337|_al_u336.f[0]                                      cell                    0.427
+ _al_u337|_al_u336.a[1] (_al_u336_o)                         net (fanout = 1)        0.166               
+ _al_u337|_al_u336.f[1]                                      cell                    0.427
+ _al_u342|reg3_b9.a[1] (_al_u337_o)                          net (fanout = 1)        0.620               
+ _al_u342|reg3_b9.f[1]                                       cell                    0.443
+ _al_u342|reg3_b9.d[0] (sel12_b9/B1_0_lutinv)                net (fanout = 1)        0.166 i2c_rtc_master_sr.v(54)
+ _al_u342|reg3_b9                                            path2reg0               0.388
+ Arrival time                                                                       10.039 (7 lvl)
+                                                                                          (70% logic, 30% net)
+
+ _al_u342|reg3_b9.clk                                                                2.794
+ capture clock edge                                                                 20.000
+ cell setup                                                                         -0.116
+ clock uncertainty                                                                  -0.000
+ clock recovergence pessimism                                                        0.244
+ Required time                                                                      22.922
+---------------------------------------------------------------------------------------------------------
+ Slack                                                                           12.883 ns
+
+---------------------------------------------------------------------------------------------------------
+
+Paths for end point reg11_b2|_al_u585 (121 paths)
+---------------------------------------------------------------------------------------------------------
+ Slack (setup check)      13.031 ns                                                       
+ StartPoint:              _al_u428|op_done_reg.clk (rising edge triggered by clock clk)   
+ EndPoint:                reg11_b2|_al_u585.d[1] (rising edge triggered by clock clk)     
+ Clock group:             clk                                                             
+
+ Point                                                       Type                     Incr           Info
+---------------------------------------------------------------------------------------------------------
+ _al_u428|op_done_reg.clk                                    clock                   3.120
+ launch clock edge                                           clock                   0.000
+ _al_u428|op_done_reg.q[0]                                   cell                    0.146
+ _al_u512|_al_u273.e[0] (op_done)                            net (fanout = 42)       0.615 i2c_rtc_master_sr.v(57)
+ _al_u512|_al_u273.f[0]                                      cell                    0.294
+ _al_u274|_al_u474.c[1] (_al_u273_o)                         net (fanout = 23)       0.475               
+ _al_u274|_al_u474.f[1]                                      cell                    0.262
+ _al_u447|_al_u535.c[1] (_al_u274_o)                         net (fanout = 7)        0.743               
+ _al_u447|_al_u535.f[1]                                      cell                    0.262
+ _al_u547.a[0] (_al_u447_o)                                  net (fanout = 9)        0.755               
+ _al_u547.fx[0]                                              cell                    0.647
+ _al_u549|_al_u548.a[0] (_al_u547_o)                         net (fanout = 2)        0.528               
+ _al_u549|_al_u548.f[0]                                      cell                    0.427
+ reg11_b2|_al_u585.a[0] (_al_u548_o)                         net (fanout = 2)        0.620               
+ reg11_b2|_al_u585.f[0]                                      cell                    0.443
+ reg11_b2|_al_u585.d[1] (_al_u585_o)                         net (fanout = 1)        0.166 i2c_rtc_master_sr.v(47)
+ reg11_b2|_al_u585                                           path2reg1               0.388
+ Arrival time                                                                        9.891 (7 lvl)
+                                                                                          (61% logic, 39% net)
+
+ reg11_b2|_al_u585.clk                                                               2.794
+ capture clock edge                                                                 20.000
+ cell setup                                                                         -0.116
+ clock uncertainty                                                                  -0.000
+ clock recovergence pessimism                                                        0.244
+ Required time                                                                      22.922
+---------------------------------------------------------------------------------------------------------
+ Slack                                                                           13.031 ns
+
+---------------------------------------------------------------------------------------------------------
+
+ Slack (setup check)      13.114 ns                                                       
+ StartPoint:              _al_u254|op_ack_ok_reg.clk (rising edge triggered by clock clk) 
+ EndPoint:                reg11_b2|_al_u585.d[1] (rising edge triggered by clock clk)     
+ Clock group:             clk                                                             
+
+ Point                                                       Type                     Incr           Info
+---------------------------------------------------------------------------------------------------------
+ _al_u254|op_ack_ok_reg.clk                                  clock                   3.120
+ launch clock edge                                           clock                   0.000
+ _al_u254|op_ack_ok_reg.q[0]                                 cell                    0.146
+ _al_u512|_al_u273.d[0] (op_ack_ok)                          net (fanout = 24)       0.552 i2c_rtc_master_sr.v(56)
+ _al_u512|_al_u273.f[0]                                      cell                    0.274
+ _al_u274|_al_u474.c[1] (_al_u273_o)                         net (fanout = 23)       0.475               
+ _al_u274|_al_u474.f[1]                                      cell                    0.262
+ _al_u447|_al_u535.c[1] (_al_u274_o)                         net (fanout = 7)        0.743               
+ _al_u447|_al_u535.f[1]                                      cell                    0.262
+ _al_u547.a[0] (_al_u447_o)                                  net (fanout = 9)        0.755               
+ _al_u547.fx[0]                                              cell                    0.647
+ _al_u549|_al_u548.a[0] (_al_u547_o)                         net (fanout = 2)        0.528               
+ _al_u549|_al_u548.f[0]                                      cell                    0.427
+ reg11_b2|_al_u585.a[0] (_al_u548_o)                         net (fanout = 2)        0.620               
+ reg11_b2|_al_u585.f[0]                                      cell                    0.443
+ reg11_b2|_al_u585.d[1] (_al_u585_o)                         net (fanout = 1)        0.166 i2c_rtc_master_sr.v(47)
+ reg11_b2|_al_u585                                           path2reg1               0.388
+ Arrival time                                                                        9.808 (7 lvl)
+                                                                                          (61% logic, 39% net)
+
+ reg11_b2|_al_u585.clk                                                               2.794
+ capture clock edge                                                                 20.000
+ cell setup                                                                         -0.116
+ clock uncertainty                                                                  -0.000
+ clock recovergence pessimism                                                        0.244
+ Required time                                                                      22.922
+---------------------------------------------------------------------------------------------------------
+ Slack                                                                           13.114 ns
+
+---------------------------------------------------------------------------------------------------------
+
+ Slack (setup check)      13.233 ns                                                       
+ StartPoint:              _al_u428|op_done_reg.clk (rising edge triggered by clock clk)   
+ EndPoint:                reg11_b2|_al_u585.d[1] (rising edge triggered by clock clk)     
+ Clock group:             clk                                                             
+
+ Point                                                       Type                     Incr           Info
+---------------------------------------------------------------------------------------------------------
+ _al_u428|op_done_reg.clk                                    clock                   3.120
+ launch clock edge                                           clock                   0.000
+ _al_u428|op_done_reg.q[0]                                   cell                    0.146
+ _al_u512|_al_u273.e[0] (op_done)                            net (fanout = 42)       0.615 i2c_rtc_master_sr.v(57)
+ _al_u512|_al_u273.f[0]                                      cell                    0.294
+ _al_u274|_al_u474.c[1] (_al_u273_o)                         net (fanout = 23)       0.475               
+ _al_u274|_al_u474.f[1]                                      cell                    0.262
+ _al_u447|_al_u535.c[1] (_al_u274_o)                         net (fanout = 7)        0.743               
+ _al_u447|_al_u535.f[1]                                      cell                    0.262
+ _al_u547.c[1] (_al_u447_o)                                  net (fanout = 9)        0.732               
+ _al_u547.fx[0]                                              cell                    0.468
+ _al_u549|_al_u548.a[0] (_al_u547_o)                         net (fanout = 2)        0.528               
+ _al_u549|_al_u548.f[0]                                      cell                    0.427
+ reg11_b2|_al_u585.a[0] (_al_u548_o)                         net (fanout = 2)        0.620               
+ reg11_b2|_al_u585.f[0]                                      cell                    0.443
+ reg11_b2|_al_u585.d[1] (_al_u585_o)                         net (fanout = 1)        0.166 i2c_rtc_master_sr.v(47)
+ reg11_b2|_al_u585                                           path2reg1               0.388
+ Arrival time                                                                        9.689 (7 lvl)
+                                                                                          (60% logic, 40% net)
+
+ reg11_b2|_al_u585.clk                                                               2.794
+ capture clock edge                                                                 20.000
+ cell setup                                                                         -0.116
+ clock uncertainty                                                                  -0.000
+ clock recovergence pessimism                                                        0.244
+ Required time                                                                      22.922
+---------------------------------------------------------------------------------------------------------
+ Slack                                                                           13.233 ns
+
+---------------------------------------------------------------------------------------------------------
+
+Hold checks:
+---------------------------------------------------------------------------------------------------------
+Paths for end point reg5_b7|reg5_b2 (1 paths)
+---------------------------------------------------------------------------------------------------------
+ Slack (hold check)       0.433 ns                                                        
+ StartPoint:              reg5_b1|_al_u533.clk (rising edge triggered by clock clk)       
+ EndPoint:                reg5_b7|reg5_b2.mi[0] (rising edge triggered by clock clk)      
+ Clock group:             clk                                                             
+
+ Point                                                       Type                     Incr           Info
+---------------------------------------------------------------------------------------------------------
+ reg5_b1|_al_u533.clk                                        clock                   2.794
+ launch clock edge                                           clock                   0.000
+ reg5_b1|_al_u533.q[1]                                       cell                    0.140
+ reg5_b7|reg5_b2.mi[0] (op_rx[1])                            net (fanout = 8)        0.305 i2c_rtc_master_sr.v(55)
+ reg5_b7|reg5_b2                                             path2reg0               0.144
+ Arrival time                                                                        3.383 (1 lvl)
+                                                                                          (91% logic, 9% net)
+
+ reg5_b7|reg5_b2.clk                                                                 3.120
+ capture clock edge                                                                  0.000
+ cell hold                                                                           0.074
+ clock uncertainty                                                                   0.000
+ clock recovergence pessimism                                                       -0.244
+ Required time                                                                       2.950
+---------------------------------------------------------------------------------------------------------
+ Slack                                                                            0.433 ns
+
+---------------------------------------------------------------------------------------------------------
+
+Paths for end point reg0_b2|reg11_b6 (1 paths)
+---------------------------------------------------------------------------------------------------------
+ Slack (hold check)       0.485 ns                                                        
+ StartPoint:              reg0_b1|reg4_b2.clk (rising edge triggered by clock clk)        
+ EndPoint:                reg0_b2|reg11_b6.mi[1] (rising edge triggered by clock clk)     
+ Clock group:             clk                                                             
+
+ Point                                                       Type                     Incr           Info
+---------------------------------------------------------------------------------------------------------
+ reg0_b1|reg4_b2.clk                                         clock                   2.794
+ launch clock edge                                           clock                   0.000
+ reg0_b1|reg4_b2.q[1]                                        cell                    0.140
+ reg0_b2|reg11_b6.mi[1] (sda_s[1])                           net (fanout = 1)        0.296 i2c_rtc_master_sr.v(22)
+ reg0_b2|reg11_b6                                            path2reg1               0.144
+ Arrival time                                                                        3.374 (1 lvl)
+                                                                                          (92% logic, 8% net)
+
+ reg0_b2|reg11_b6.clk                                                                3.120
+ capture clock edge                                                                  0.000
+ cell hold                                                                           0.074
+ clock uncertainty                                                                   0.000
+ clock recovergence pessimism                                                       -0.305
+ Required time                                                                       2.889
+---------------------------------------------------------------------------------------------------------
+ Slack                                                                            0.485 ns
+
+---------------------------------------------------------------------------------------------------------
+
+Paths for end point reg5_b5|reg5_b6 (1 paths)
+---------------------------------------------------------------------------------------------------------
+ Slack (hold check)       0.494 ns                                                        
+ StartPoint:              reg5_b3|reg5_b4.clk (rising edge triggered by clock clk)        
+ EndPoint:                reg5_b5|reg5_b6.mi[1] (rising edge triggered by clock clk)      
+ Clock group:             clk                                                             
+
+ Point                                                       Type                     Incr           Info
+---------------------------------------------------------------------------------------------------------
+ reg5_b3|reg5_b4.clk                                         clock                   2.794
+ launch clock edge                                           clock                   0.000
+ reg5_b3|reg5_b4.q[0]                                        cell                    0.140
+ reg5_b5|reg5_b6.mi[1] (op_rx[4])                            net (fanout = 8)        0.305 i2c_rtc_master_sr.v(55)
+ reg5_b5|reg5_b6                                             path2reg1               0.144
+ Arrival time                                                                        3.383 (1 lvl)
+                                                                                          (91% logic, 9% net)
+
+ reg5_b5|reg5_b6.clk                                                                 3.120
+ capture clock edge                                                                  0.000
+ cell hold                                                                           0.074
+ clock uncertainty                                                                   0.000
+ clock recovergence pessimism                                                       -0.305
+ Required time                                                                       2.889
+---------------------------------------------------------------------------------------------------------
+ Slack                                                                            0.494 ns
+
+---------------------------------------------------------------------------------------------------------
+
+
+=========================================================================================================
+Timing summary:                                                                           
+---------------------------------------------------------------------------------------------------------
+Constraint path number: 20134 (STA coverage = 99.88%)
+Timing violations: 0 setup errors, and 0 hold errors.
+Minimal setup slack: 12.632, minimal hold slack: 0.433
+
+Timing group statistics: 
+	Clock constraints: 
+	  Clock Name                                  Min Period     Max Freq           Skew      Fanout            TNS
+	  clk (50.000MHz)                                7.368ns     135.722MHz        0.281ns       124        0.000ns
+	Minimum input arrival time before clock: no constraint path
+	Maximum output required time after clock: no constraint path
+	Maximum combinational path delay: no constraint path
+
+---------------------------------------------------------------------------------------------------------
