@@ -5,6 +5,7 @@ oscilloscope, built on an **ESP32-C3 SuperMini** soldered inside the scope.
 
 - Programs the Anlogic **EF2L45LG144B** FPGA **over the air** with
   [openFPGALoader](https://github.com/trabucayre/openFPGALoader), using the **Xilinx Virtual Cable (XVC)** protocol.
+- Programs the FPGA **from the scope itself over I2C**, with a patched build of Atlan's updater (**v0.04esp**). No PC is needed.
 - Reads FPGA memory over **I2C**.
 - Acts as a **DS3231 RTC** for the scope firmware. The time comes from NTP and is kept in NVS. The temperature comes from an **AHT20**.
 - Reads an **AHT20 + BMP280** sensor (temperature, humidity and pressure).
@@ -21,14 +22,20 @@ This project grew out of my earlier [ESP32_FPGA_Updater](https://github.com/Juni
 | [![OTA](https://img.youtube.com/vi/p6Ic0kGyKH4/hqdefault.jpg)](https://youtu.be/p6Ic0kGyKH4) | [![USB](https://img.youtube.com/vi/Z-k6cikpUWA/hqdefault.jpg)](https://youtu.be/Z-k6cikpUWA) |
 | [Local copy (MP4)](assets/ESP-1013DW_FPGA-OTA.mp4) | [Local copy (MP4)](assets/ESP-1013DW_FPGA-USB.mp4) |
 
-| ESP32-C3 firmware OTA (new in v0.3) | FPGA OTA (v0.3) |
+| ESP32-C3 firmware OTA (v0.3) | FPGA OTA (v0.3) |
 |---|---|
 | [![ESP OTA](https://img.youtube.com/vi/hur-9sIUNOY/hqdefault.jpg)](https://youtu.be/hur-9sIUNOY) | [![FPGA OTA](https://img.youtube.com/vi/wd3hwjM1l9Y/hqdefault.jpg)](https://youtu.be/wd3hwjM1l9Y) |
 | [Local copy (MP4)](assets/ESP_OTA.mp4) | [Local copy (MP4)](assets/FPGA_OTA.mp4) |
 
+| FPGA update from the scope over I2C (v0.4 + updater v0.04esp) |
+|---|
+| [![FPGA via I2C](https://img.youtube.com/vi/WWOba-kq2JM/hqdefault.jpg)](https://www.youtube.com/watch?v=WWOba-kq2JM) |
+| [Local copy (MP4)](assets/FPGA_via_I2C.mp4) |
+
 ---
 
 ## Table of Contents
+- [What's new: FPGA update over I2C](#whats-new-fpga-update-over-i2c)
 - [What's new in v0.3](#whats-new-in-v03)
 - [Features](#features)
 - [Hardware](#hardware)
@@ -45,6 +52,13 @@ This project grew out of my earlier [ESP32_FPGA_Updater](https://github.com/Juni
 - [Quick start (tested)](#quick-start-tested)
 - [openFPGALoader (patched)](#openfpgaloader-patched)
 - [Usage](#usage)
+- [FPGA update from the scope over I2C (v0.4 + updater v0.04esp)](#fpga-update-from-the-scope-over-i2c-updater-v004esp)
+  - [How it works](#how-it-works)
+  - [Building the patched updater](#building-the-patched-updater)
+  - [What the patch changes](#what-the-patch-changes)
+  - [Running it on the scope](#running-it-on-the-scope)
+  - [I2C protocol (registers 0x80–0x83)](#i2c-protocol-registers-0x800x83)
+  - [JBIN stream format](#jbin-stream-format)
 - [Commands](#commands)
   - [I2C commands](#i2c-commands)
   - [Sensor commands](#sensor-commands)
@@ -64,6 +78,13 @@ This project grew out of my earlier [ESP32_FPGA_Updater](https://github.com/Juni
 
 ---
 
+## What's new in v0.4: FPGA update over I2C
+- **The scope updates its own FPGA.** The patched updater **v0.04esp** reads `FPGA.svf` from the SD card. It compiles the file into a compact binary JTAG stream (**JBIN**) and sends it over the DS3231 I2C bus (`0x68`) to the ESP32-C3. The ESP32-C3 stores the stream in **LittleFS** (`/fpga.bin`), checks its CRC32, and then plays it to the EF2 over JTAG.
+- **Deflate compression** (LZ77 + fixed Huffman, RFC 1951): large scans are sent as `OP_SHIFTZ`. The compressed form is used only when it is smaller than the plain one.
+- **Identity check before writing:** the ESP32-C3 reports the FPGA's JTAG IDCODE in register `0x80`. The updater compares it with the IDCODE expected by `FPGA.svf` and refuses a wrong chip or file.
+- **Flow control:** the scope checks the ESP32-C3's 8 KB RAM ring every 1 KB sent. It aborts (`ESP_CMD_ABORT`) on a timeout or on any error.
+- **The RTC keeps working:** the new registers (`0x80`–`0x83`) sit above the DS3231 registers. The time registers `0x00`–`0x06` are never touched.
+
 ## What's new in v0.3
 - **DS3231 emulation**: a hardware I2C slave at `0x68` on GPIO 10/0. It has 19 registers (0x00–0x12), and the time comes from NTP or NVS.
 - **Reliable RTC reads**: the TX FIFO is preloaded again while the bus is idle, and the scope reads twice and compares (see [Scope firmware changes](#scope-firmware-changes)).
@@ -76,6 +97,7 @@ This project grew out of my earlier [ESP32_FPGA_Updater](https://github.com/Juni
 ## Features
 - XVC server v1.0 over **Wi-Fi (TCP 2542)** or **USB CDC** (through `socat`)
 - Flash and SRAM programming of EF2 FPGAs with openFPGALoader
+- **FPGA programming from the scope** over I2C → LittleFS → JTAG (v0.4 + updater v0.04esp)
 - Software I2C master: bus recovery, scan, ACK test, FPGA memory dump at about 39 kB/s
 - DS3231 RTC emulator with NTP sync (`a.st1.ntp.br`, `pool.ntp.org`), POSIX time zones and periodic saves to NVS
 - AHT20 (temperature and humidity) and BMP280 (pressure)
@@ -129,6 +151,7 @@ The scope firmware reads the time from a DS3231 at `0xD0`/`0xD1`, which is `0x68
 - 0x11 and 0x12 hold the temperature from the AHT20, in 0.25 °C steps.
 - Time written by the scope sets the system clock (source `bus`).
 - The time source is shown as `ntp`, `nvs`, `cmd` or `bus`.
+- Registers **0x80–0x83** are the FPGA update interface (see [I2C protocol](#i2c-protocol-registers-0x800x83)).
 
 ![DS3231 pads](assets/DS3231.jpg)
 
@@ -185,7 +208,7 @@ Deep sleep with the stock board and the power LED in place was about 0.5 mA.
 ESP-1013DW/
 ├── platformio.ini
 ├── src/
-│   └── main.cpp                   # XVC, soft I2C, DS3231 emulator, sensors, Wi-Fi, OTA, sleep
+│   └── main.cpp                   # XVC, soft I2C, DS3231 emulator, FPGA-over-I2C player, sensors, Wi-Fi, OTA, sleep
 ├── i2c_test/
 │   ├── i2c_test.v / .adc / .al    # top module, pins, Anlogic TD project
 │   ├── i2c_test.bit               # prebuilt bitstream (load to SRAM)
@@ -196,8 +219,8 @@ ESP-1013DW/
 ├── tests/
 │   ├── DS3231_simulator*.cpp      # earlier DS3231 emulator versions
 │   ├── DS3231_FPGA.cpp            # DS3231 test against the FPGA
-│   ├── i2c_mem2.cpp               # 1 MB hardware-Wire read test
-│   └── main.cpp                   # previous firmware
+│   └── i2c_mem2.cpp               # 1 MB hardware-Wire read test
+├── fnirsi_1013d_updater_v0.04_esp32-c3_i2c.patch   # Atlan's updater v0.04 -> v0.04esp
 ├── openfpgaloader_juniorpolegato.patch
 ├── assets/                        # images and videos
 ├── LICENSE
@@ -294,6 +317,122 @@ In another terminal:
 openFPGALoader -c xvc-client --ip 127.0.0.1 --port 2542 --freq 1M -f FPGA.bit
 ```
 
+## FPGA update from the scope over I2C (updater v0.04esp)
+
+This method programs the FPGA without a PC, Wi-Fi or USB. It uses Atlan's SD-card updater
+([Atlan4/Fnirsi1013D](https://github.com/Atlan4/Fnirsi1013D)), patched so that it talks to the ESP32-C3
+over the RTC I2C bus. The ESP32-C3 then drives CON2 over JTAG.
+
+[![FPGA via I2C](https://img.youtube.com/vi/WWOba-kq2JM/hqdefault.jpg)](https://www.youtube.com/watch?v=WWOba-kq2JM)
+
+[Local copy (MP4)](assets/FPGA_via_I2C.mp4)
+
+### How it works
+```text
+ SD card            F1C100s (scope, updater v0.04esp)          ESP32-C3                    EF2L45
+┌─────────┐   ┌───────────────────────────────────────┐   ┌──────────────────────┐   ┌──────────┐
+│FPGA.svf │──►│1. parse SVF → JBIN (+deflate, CRC32)  │   │                      │   │          │
+└─────────┘   │2. I2C 0x68, reg 0x82, 30 B chunks ────┼──►│ RAM ring 8 KB        │   │          │
+              │   flow control via reg 0x83           │◄──┤  → LittleFS /fpga.bin│   │          │
+              │3. START_PLAY, poll progress ──────────┼──►│ JBIN player ── JTAG ─┼──►│ CON2     │
+              └───────────────────────────────────────┘   └──────────────────────┘   └──────────┘
+```
+
+| Session | On screen | What happens |
+|---|---|---|
+| 1/3 | *Compiling FPGA.svf to binary JTAG stream* | SVF → JBIN in scope RAM (4 MB buffer at offset 12 MB). Prints the size, the number of scans, how many were deflated, and the ratio to plain |
+| 2/3 | *Sending binary to ESP32-C3 LittleFS over I2C* | `BEGIN_UP` → 30-byte chunks → wait for the ring to drain → `END_UP`. The bytes received and the **CRC32** are checked |
+| 3/3 | *Programming EF2 FPGA from ESP32-C3 LittleFS* | `START_PLAY`. The scope shows the progress (%, bytes) for up to 120 s, then reads the FPGA version again |
+
+### Building the patched updater
+You need an `arm-none-eabi` GCC toolchain, the same one used for the FNIRSI firmware.
+
+```bash
+wget 'https://github.com/Atlan4/Fnirsi1013D/raw/main/Verzia%201.xxx/DSO%201.xxx/backup%20dso/fnirsi_1013d_updater%20v0.04.zip' \
+     -O 'fnirsi_1013d_updater v0.04.zip'
+unzip 'fnirsi_1013d_updater v0.04.zip' -d 'fnirsi_1013d_updater v0.04'
+patch -p0 < fnirsi_1013d_updater_v0.04_esp32-c3_i2c.patch
+cd fnirsi_1013d_updater\ v0.04/fnirsi_1013d_updater/
+make clean && make build
+cp dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin /path/of/sdcard/firmware\ Atlan\ \&\ PECO/updater\ v0.04esp.bin
+```
+
+### What the patch changes
+
+| File | Change |
+|---|---|
+| `DS3231.c` / `DS3231.h` | New `ds3231_write_reg()`, `ds3231_write_regs()` and `ds3231_read_regs()` on top of `tp_i2c_send_data()` / `tp_i2c_read_data()` at `RTC_DEVICE_ADDR` |
+| `update.c` | ESP32 detection (`"ESP3"` + IDCODE), SVF → JBIN compiler, deflate encoder, 3-session programmer with progress bars, flow control with abort on timeout |
+| `update.c` | `fpga_svf_idcheck()` returns **3** (EF2 confirmed via ESP32) when direct JTAG doesn't answer but the ESP32-C3 does. The user is then asked to **Program / Cancel** |
+| `update.c` | `my_strlen()` gets `__attribute__((optimize("no-tree-loop-distribute-patterns")))`, so GCC can't turn the loop into a `strlen()` call (`NO_STDLIB`) |
+| `nbproject/Makefile-Debug.mk` | `-O3` → `-Os`, to keep the binary small |
+| `variables.h` | `VERSION_STRING` `"v0.04"` → `"v0.04esp"` |
+
+### Running it on the scope
+1. Copy `updater v0.04esp.bin` to `firmware Atlan & PECO/` on the SD card, and put `FPGA.svf` where updater v0.04 expects it.
+2. Start the updater and open the FPGA section. Select `FPGA.svf`.
+3. Direct JTAG shows *no answer*. The updater then finds the ESP32-C3 at `0x68` and shows the IDCODE it reports:
+   - IDCODE = the one in `FPGA.svf` → **EF2 confirmed via ESP32-C3 at I2C 0x68** → press **Program**.
+   - A different IDCODE → *Wrong chip or wrong file: not allowed. Nothing was written.*
+4. Wait for the 3 sessions to finish. **Do not switch off** while they run.
+5. When it shows *Done! FPGA answers now: ...*, press **CLOSE** and then **EXIT**.
+
+The result is also written to the updater's FPGA log on the SD card.
+
+### I2C protocol (registers 0x80–0x83)
+The device address is `0x68`, shared with the DS3231 emulator. All multi-byte values are little-endian.
+
+| Reg | Dir | Size | Content |
+|---|---|---|---|
+| `0x80` ID | R | 8 | `'E' 'S' 'P' '3'` + JTAG IDCODE (u32) |
+| `0x81` CTRL | W | 1 | `0x01` BEGIN_UP, `0x02` END_UP, `0x03` START_PLAY, `0x04` ABORT |
+| `0x82` DATA | W | 1 + n | `n` (1–30), then `n` bytes of JBIN. They are queued in the 8 KB RAM ring |
+| `0x83` STAT | R | 16 | `state`, `err`, `ring_free_pct`, `progress_pct`, `bytes_done` (u32), `bytes_total` (u32), `crc32` (u32) |
+
+| `state` | Meaning |
+|---|---|
+| `0` | Idle |
+| `1` | Uploading (`/fpga.bin` open) |
+| `2` | Upload OK (closed, CRC ready) |
+| `3` | Playing JTAG |
+| `4` | Play OK |
+| `0xFF` | Error (see `err`) |
+
+| `err` | Meaning |
+|---|---|
+| `3` | RAM ring overflow |
+| `4` | Unknown JBIN opcode |
+| `8` | Short I2C data frame / out of memory for the inflate window |
+| `9` | Invalid chunk length |
+
+**Flow control:** before every 1 KB, the scope waits until `ring_free_pct ≥ 25` (about 400 ms at most). Before `END_UP`, it waits until the ring is 100 % free (about 1 s at most). If either wait times out, it sends `ABORT`.
+
+### JBIN stream format
+Header (16 bytes):
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 4 | `"JBIN"` |
+| 4 | 1 | Version: `1` = plain, `2` = contains `OP_SHIFTZ` |
+| 5 | 3 | Reserved (0) |
+| 8 | 4 | Payload length |
+| 12 | 4 | CRC32 of the payload |
+
+The CRC32 checked after the upload covers the **whole file** (header + payload).
+
+| Opcode | Name | Arguments |
+|---|---|---|
+| `0x01` | RESET | — (go to Test-Logic-Reset) |
+| `0x02` | GOTO | `state` (u8) |
+| `0x03` | SHIFT | `flags` (u8), `bits` (u32), `nbytes` (u32), TDI[n], TDO[n]¹, MASK[n]² |
+| `0x04` | RUNTEST | `run_state` (u8), `end_state` (u8), `tck` (u32), `ms` (u32) |
+| `0x05` | FREQ | `hz` (u32) |
+| `0x06` | SHIFTZ | `flags` (u8), `bits` (u32), `zlen` (u32), raw deflate (TDI/TDO/MASK interleaved when checking) |
+| `0xFF` | END | — |
+
+`flags`: bit0 = IR scan, bit1 = check TDO¹, bit2 = end in Run-Test/Idle, bit3 = explicit MASK².
+A mask of all `0xFF` bytes is not sent. Scans under 256 bytes always stay plain `SHIFT`.
+
 ## Commands
 Commands use the form `name:` or `name[args]:` on the XVC port. A command must start with
 `i`, `w`, `d` or `r`. `HOST` is `192.168.4.1`, the STA IP, `esp-1013dw.local`, or `127.0.0.1` (USB).
@@ -324,8 +463,8 @@ OK
 
 | Command | Description |
 |---|---|
-| `rtcinfo:` | Time, epoch, TZ, source, last NTP, save interval, OSF, 12/24 h, radio state |
-| `rtcset[YYYY-MM-DD HH:MM:SS]:` | Set the local time (clears OSF) |
+| `rtcinfo:` | Time, epoch, TZ, source, last NTP, NTP lock, save interval, OSF, 12/24 h, radio state |
+| `rtcset[YYYY-MM-DD HH:MM:SS]:` | Set the local time (clears OSF; locks NTP until reboot) |
 | `rtctz[POSIX]:` | Time zone, e.g. `rtctz[<-03>3]` (default, São Paulo) |
 | `rtcsave[min]:` | NVS save interval, 0–1440 min (`0` = only on set/NTP; default 10) |
 | `rtclog:` | Dump the last 64 bus transactions (`W` = sent to scope, `R` = written by scope) |
@@ -419,6 +558,8 @@ The FNIRSI firmware drives I2C by bit-banging, with no clock stretching. To make
    ```
    Use it in `readtime()`, `readnameRTC()` and `get_fattime()`. If it fails, keep the previous time.
 
+For the FPGA update from the scope, see [updater v0.04esp](#fpga-update-from-the-scope-over-i2c-updater-v004esp).
+
 ## FPGA test design
 `i2c_test/i2c_mem.v` is an I2C slave at **0x42** with a 15-bit auto-increment pointer:
 
@@ -454,6 +595,11 @@ echo -n "i2cinfo:" | nc HOST 2542 -w 3
 | Deep sleep current > 0.3 mA | Power LED still fitted, or a high-Iq LDO |
 | `radiooff` / `deepsleeptime` answers `ERR` | The value must be > 2 × `sta_timeout` |
 | `espota` times out | Check the IP, `--auth`, and TCP 3233 in the firewall |
+| Updater: *ESP32 emulator at 0x68: not detected* | ESP32-C3 firmware too old (no `0x80` registers), asleep, or RTC wires (GPIO 10/0) not connected |
+| Updater: *IDCODE (no FPGA answer)* | Check CON2 wiring (TMS/TCK/TDO/TDI/GND) on the ESP32 side |
+| Updater: *ESP32-C3 ring buffer full (timeout)* | LittleFS writes too slow or flash full. Check the partition size (`/fpga.bin` must fit) |
+| Updater: *Verify failed ... CRC got / exp* | Noise on the RTC bus. Shorten the wires and check the pull-ups, then retry |
+| Updater: *SVF compile failed: ... exceeds 4 MB* | The SVF is too large for the scope RAM buffer |
 | Everything is misconfigured | Erase the flash over USB and flash again |
 
 ## Next steps
@@ -462,8 +608,9 @@ echo -n "i2cinfo:" | nc HOST 2542 -w 3
 
 ## Credits
 - [trabucayre/openFPGALoader](https://github.com/trabucayre/openFPGALoader)
-- **Atlan** and the [EEVblog FNIRSI-1013D thread](https://www.eevblog.com/forum/testgear/fnirsi-1013d-100mhz-tablet-oscilloscope/msg6262084/#msg6262084)
+- **Atlan** ([Atlan4/Fnirsi1013D](https://github.com/Atlan4/Fnirsi1013D)): scope firmware and updater v0.04, the base of v0.04esp. See also the [EEVblog FNIRSI-1013D thread](https://www.eevblog.com/forum/testgear/fnirsi-1013d-100mhz-tablet-oscilloscope/msg6262084/#msg6262084)
 - Previous project: [JuniorPolegato/ESP32_FPGA_Updater](https://github.com/JuniorPolegato/ESP32_FPGA_Updater)
 
 ## License
 [MIT](LICENSE)
+

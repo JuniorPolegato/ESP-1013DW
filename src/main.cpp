@@ -4,6 +4,8 @@
 #include <Update.h>
 #include <ESPmDNS.h>
 #include <ArduinoOTA.h>
+#include <LittleFS.h>
+#include <esp_rom_crc.h>
 #include <esp_wifi.h>
 #include <esp_sleep.h>
 #include <esp_sntp.h>
@@ -44,8 +46,32 @@
 #define RTC_ADDR   0x68
 #define RTC_NREG   19         // 0x00..0x12
 #define RTC_HZ     100000
-#define NTP1       "a.st1.ntp.br"
-#define NTP2       "pool.ntp.org"
+
+#define NTP1            "a.st1.ntp.br"
+#define NTP2            "pool.ntp.org"
+#define TIME_MIN_VALID  1796083200LL   // 2026-12-01 00:00:00 UTC
+
+#define EMU_ID_LEN          8
+#define EMU_REG_ID          0x80
+#define EMU_REG_CTRL        0x81
+#define EMU_REG_DATA        0x82
+#define EMU_REG_STAT        0x83
+
+#define ESP_CMD_BEGIN_UP    0x01
+#define ESP_CMD_END_UP      0x02
+#define ESP_CMD_START_PLAY  0x03
+#define ESP_CMD_ABORT       0x04
+
+#define ESP_ST_IDLE         0
+#define ESP_ST_UPLOADING    1
+#define ESP_ST_UPLOAD_OK    2
+#define ESP_ST_PLAYING      3
+#define ESP_ST_PLAY_OK      4
+#define ESP_ST_ERR          0xFF
+
+#define JBIN_PATH           "/fpga.bin"
+#define JBIN_MAX_VER        2                // v0.04esp: 1 = plain, 2 = with OP_SHIFTZ
+#define FS_RING_SIZE        8192
 
 // ---------------- Config ----------------
 #define SETTLE_NOPS      20
@@ -170,6 +196,387 @@ static inline uint8_t IRAM_ATTR clk(bool tms, bool tdi) {
 static void tapReset() {                                 // 6x TMS=1 -> Test-Logic-Reset
   for (int i = 0; i < 6; i++) clk(true, false);
   REG_WRITE(GPIO_OUT_W1TC_REG, M_TCK);                   // idle with TCK low
+}
+
+static volatile uint32_t cachedIdcode = 0xFFFFFFFF;
+static volatile bool idcodeRefreshReq = false;
+
+static uint32_t readJtagIdcode() {
+  tapReset();                          // 6x TMS=1 -> Test-Logic-Reset (IDCODE DR selected)
+  clk(false, false);                   // Run-Test/Idle
+  clk(true,  false);                   // Select-DR-Scan
+  clk(false, false);                   // Capture-DR
+  clk(false, false);                   // Shift-DR
+  uint32_t id = 0;
+  for (int i = 0; i < 32; i++) {
+    uint8_t bit = clk(i == 31, false); // TMS=1 on last bit -> Exit1-DR
+    if (bit) id |= (1UL << i);
+  }
+  clk(true,  false);                   // Update-DR
+  tapReset();                          // back to Test-Logic-Reset, TCK low
+  return id;
+}
+
+static uint8_t fsRing[FS_RING_SIZE];
+static volatile uint32_t ringHead = 0, ringTail = 0;
+static portMUX_TYPE fsMux = portMUX_INITIALIZER_UNLOCKED;
+
+static volatile uint8_t  emuState    = ESP_ST_IDLE;
+static volatile uint8_t  emuErr      = 0;
+static volatile uint32_t emuDone     = 0;
+static volatile uint32_t emuTotal    = 0;
+static volatile uint32_t emuCrc      = 0;
+static volatile uint8_t  pendingCmd  = 0;
+static File jbinFile;
+
+static uint32_t ringUsed() { return ringHead - ringTail; }
+static uint32_t ringFree() { return FS_RING_SIZE - ringUsed(); }
+
+static void fillStatBuf(uint8_t out[16]) {
+  uint8_t freePct = (uint8_t)((ringFree() * 100UL) / FS_RING_SIZE);
+  uint32_t done = emuDone, tot = emuTotal, crc = emuCrc;
+  uint8_t pct = (tot > 0) ? (uint8_t)min(100ULL, (uint64_t)done * 100ULL / tot) : 0;
+
+  out[0] = emuState;
+  out[1] = emuErr;
+  out[2] = freePct;
+  out[3] = pct;
+  out[4] = done;        out[5] = done >> 8;  out[6] = done >> 16;  out[7] = done >> 24;
+  out[8] = tot;         out[9] = tot >> 8;   out[10] = tot >> 16;  out[11] = tot >> 24;
+  out[12] = crc;        out[13] = crc >> 8;  out[14] = crc >> 16;  out[15] = crc >> 24;
+}
+
+// TAP transitions matching update_3.c
+enum { TS_RESET, TS_IDLE, TS_DRSELECT, TS_DRCAPTURE, TS_DRSHIFT, TS_DREXIT1, TS_DRPAUSE, TS_DREXIT2, TS_DRUPDATE,
+       TS_IRSELECT, TS_IRCAPTURE, TS_IRSHIFT, TS_IREXIT1, TS_IRPAUSE, TS_IREXIT2, TS_IRUPDATE, TS_COUNT };
+
+static const uint8_t tapNext[TS_COUNT][2] = {
+  { TS_IDLE, TS_RESET }, { TS_IDLE, TS_DRSELECT }, { TS_DRCAPTURE, TS_IRSELECT }, { TS_DRSHIFT, TS_DREXIT1 },
+  { TS_DRSHIFT, TS_DREXIT1 }, { TS_DRPAUSE, TS_DRUPDATE }, { TS_DRPAUSE, TS_DRUPDATE }, { TS_DRSHIFT, TS_DRUPDATE },
+  { TS_IDLE, TS_DRSELECT }, { TS_IRCAPTURE, TS_RESET }, { TS_IRSHIFT, TS_IREXIT1 }, { TS_IRSHIFT, TS_IREXIT1 },
+  { TS_IRPAUSE, TS_IRUPDATE }, { TS_IRPAUSE, TS_IRUPDATE }, { TS_IRSHIFT, TS_IRUPDATE }, { TS_IDLE, TS_DRSELECT }
+};
+
+static uint8_t curTap = TS_RESET;
+
+static void jtagGoto(uint8_t target) {
+  if (target == curTap) return;
+  if (target == TS_RESET) { tapReset(); curTap = TS_RESET; return; }
+  uint8_t from[TS_COUNT], tms[TS_COUNT], seen[TS_COUNT] = {0}, q[TS_COUNT], path[TS_COUNT];
+  uint8_t head = 0, tail = 0;
+  seen[curTap] = 1; q[tail++] = curTap;
+  while (head < tail && !seen[target]) {
+    uint8_t s = q[head++];
+    for (uint8_t b = 0; b < 2; b++) {
+      uint8_t n = tapNext[s][b];
+      if (!seen[n]) { seen[n] = 1; from[n] = s; tms[n] = b; q[tail++] = n; }
+    }
+  }
+  uint8_t len = 0;
+  for (uint8_t s = target; s != curTap; s = from[s]) path[len++] = tms[s];
+  while (len--) clk(path[len] != 0, false);
+  curTap = target;
+}
+
+static bool fsReadExact(File& f, void* dst, size_t n) {
+  size_t got = f.read((uint8_t*)dst, n);
+  if (got == n) { emuDone += n; return true; }
+  return false;
+}
+
+// v0.04esp OP_SHIFTZ: raw deflate, fixed Huffman only (BTYPE=01, as made by update.c).
+// Decoded bytes: TDI, or TDI/TDO/MASK triples if flags & 0x02. 32 KB window.
+#define ZWIN 32768
+
+static const uint16_t zLBase[29] = {3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258};
+static const uint8_t  zLExt[29]  = {0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0};
+static const uint16_t zDBase[30] = {1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577};
+static const uint8_t  zDExt[30]  = {0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13};
+
+struct ZIn {
+  File*    f;
+  uint32_t left, pos, len, bb;
+  uint8_t  bc;
+  bool     err;
+};
+
+static inline uint8_t zByte(ZIn& z) {
+  if (z.pos == z.len) {
+    if (!z.left) { z.err = true; return 0; }
+    z.len = z.f->read(tdiBuf, min((uint32_t)MAX_BYTES, z.left));
+    if (!z.len) { z.err = true; return 0; }
+    z.left -= z.len; emuDone += z.len; z.pos = 0;
+  }
+  return tdiBuf[z.pos++];
+}
+
+static inline uint32_t zBits(ZIn& z, uint8_t n) {        // LSB first
+  if (!n) return 0;
+  while (z.bc < n) { z.bb |= (uint32_t)zByte(z) << z.bc; z.bc += 8; }
+  uint32_t v = z.bb & ((1UL << n) - 1);
+  z.bb >>= n; z.bc -= n;
+  return v;
+}
+
+static inline uint32_t zRev(ZIn& z, uint8_t n) {         // Huffman code, MSB first
+  uint32_t c = 0;
+  while (n--) c = (c << 1) | zBits(z, 1);
+  return c;
+}
+
+static uint32_t zFixedSym(ZIn& z) {
+  uint32_t c = zRev(z, 7);
+  if (c <= 0x17) return 256 + c;                         // 256..279
+  c = (c << 1) | zBits(z, 1);
+  if (c >= 0x30 && c <= 0xBF) return c - 0x30;           // 0..143
+  if (c >= 0xC0 && c <= 0xC7) return 280 + (c - 0xC0);   // 280..287
+  c = (c << 1) | zBits(z, 1);
+  if (c >= 0x190) return 144 + (c - 0x190);              // 144..255
+  return 0xFFFF;
+}
+
+static bool shiftZ(File& f, uint8_t flags, uint32_t nbits, uint32_t zlen) {
+  bool isIr = flags & 0x01, hasTdo = flags & 0x02, endIdle = flags & 0x04;
+  uint8_t* win = (uint8_t*)malloc(ZWIN);
+  if (!win) { emuErr = 8; return false; }
+
+  jtagGoto(isIr ? TS_IRSELECT : TS_DRSELECT);
+  clk(false, false);                                     // Capture
+  clk(false, false);                                     // Shift
+
+  ZIn z = { &f, zlen, 0, 0, 0, 0, false };
+  uint32_t bitIdx = 0, wpos = 0, wtot = 0, yieldCnt = 0;
+  uint8_t tri[3], k = 0;
+  bool ok = true;
+
+  auto out = [&](uint8_t v) {
+    win[wpos] = v; wpos = (wpos + 1) & (ZWIN - 1); wtot++;
+    tri[k++] = v;
+    if (hasTdo && k < 3) return;
+    k = 0;
+    uint8_t cap = 0;
+    for (uint8_t b = 0; b < 8 && bitIdx < nbits; b++, bitIdx++)
+      if (clk(bitIdx == nbits - 1, (tri[0] >> b) & 1)) cap |= 1 << b;
+    if (hasTdo && ((cap ^ tri[1]) & tri[2])) { emuErr = 6; ok = false; }
+    if (++yieldCnt >= 4096) { yieldCnt = 0; lastActivity = millis(); vTaskDelay(1); }
+  };
+
+  if (zBits(z, 1) != 1 || zBits(z, 2) != 1) ok = false; // BFINAL=1, BTYPE=01
+  while (ok && !z.err) {
+    uint32_t s = zFixedSym(z);
+    if (z.err || s == 0xFFFF) { ok = false; break; }
+    if (s < 256) { out((uint8_t)s); continue; }
+    if (s == 256) break;                                 // end of block
+    s -= 257;
+    if (s > 28) { ok = false; break; }
+    uint32_t len = zLBase[s] + zBits(z, zLExt[s]);
+    uint32_t d = zRev(z, 5);
+    if (d > 29) { ok = false; break; }
+    uint32_t dist = zDBase[d] + zBits(z, zDExt[d]);
+    if (z.err || dist > wtot || dist > ZWIN) { ok = false; break; }
+    while (len-- && ok) out(win[(wpos - dist) & (ZWIN - 1)]);
+  }
+  free(win);
+
+  if (ok && (z.err || bitIdx != nbits || z.left || z.pos != z.len)) ok = false;
+  if (!ok && emuErr != 6) emuErr = 9;
+  curTap = isIr ? TS_IREXIT1 : TS_DREXIT1;
+  if (ok) jtagGoto(endIdle ? TS_IDLE : (isIr ? TS_IRPAUSE : TS_DRPAUSE));
+  return ok;
+}
+
+static void jtagPlayTask(void*) {
+  File f = LittleFS.open(JBIN_PATH, "r");
+  if (!f) { emuErr = 7; emuState = ESP_ST_ERR; vTaskDelete(nullptr); return; }
+
+  emuTotal = f.size();
+  emuDone  = 0;
+
+  uint8_t hdr[16];
+  if (!fsReadExact(f, hdr, 16) || memcmp(hdr, "JBIN", 4) != 0 || hdr[4] == 0 || hdr[4] > JBIN_MAX_VER) {
+    f.close(); emuErr = 4; emuState = ESP_ST_ERR; vTaskDelete(nullptr); return;
+  }
+  uint32_t payLen = (uint32_t)hdr[8] | ((uint32_t)hdr[9] << 8) | ((uint32_t)hdr[10] << 16) | ((uint32_t)hdr[11] << 24);
+  uint32_t expCrc = (uint32_t)hdr[12] | ((uint32_t)hdr[13] << 8) | ((uint32_t)hdr[14] << 16) | ((uint32_t)hdr[15] << 24);
+  if (payLen + 16 != emuTotal) {
+    f.close(); emuErr = 4; emuState = ESP_ST_ERR; vTaskDelete(nullptr); return;
+  }
+  uint32_t crc = 0, rem = payLen;
+  while (rem > 0) {
+    size_t r = f.read(tdiBuf, min((uint32_t)MAX_BYTES, rem));
+    if (r == 0) { f.close(); emuErr = 4; emuState = ESP_ST_ERR; vTaskDelete(nullptr); return; }
+    crc = esp_rom_crc32_le(crc, tdiBuf, r);
+    rem -= r;
+  }
+  if (crc != expCrc) {
+    f.close(); emuErr = 5; emuState = ESP_ST_ERR; vTaskDelete(nullptr); return;
+  }
+  f.seek(16);
+  emuDone = 16;
+
+  tapReset();
+  curTap = TS_RESET;
+
+  bool ok = true;
+  while (ok && f.available()) {
+    lastActivity = millis();
+    uint8_t op = 0;
+    if (!fsReadExact(f, &op, 1)) { ok = false; break; }
+    if (op == 0xFF) break; // OP_END
+
+    if (op == 0x01) { // OP_RESET
+      tapReset(); curTap = TS_RESET;
+    } else if (op == 0x02) { // OP_GOTO
+      uint8_t st;
+      if (!fsReadExact(f, &st, 1)) { ok = false; break; }
+      jtagGoto(st);
+    } else if (op == 0x03) { // OP_SHIFT
+      uint8_t flags; uint32_t nbits, nbytes;
+      if (!fsReadExact(f, &flags, 1) || !fsReadExact(f, &nbits, 4) || !fsReadExact(f, &nbytes, 4)) { ok = false; break; }
+
+bool isIr = flags & 0x01, hasTdo = flags & 0x02, endIdle = flags & 0x04;
+      bool hasCustomMask = hasTdo && (flags & 0x08);
+      size_t tdoPos = f.position() + nbytes;
+      size_t mskPos = hasTdo ? (tdoPos + nbytes) : tdoPos;
+
+      jtagGoto(isIr ? TS_IRSELECT : TS_DRSELECT);
+      clk(false, false); // Capture
+      clk(false, false); // Shift
+
+      uint32_t bitIdx = 0;
+      for (uint32_t off = 0; off < nbytes && ok; off += MAX_BYTES) {
+        uint32_t chunk = min((uint32_t)MAX_BYTES, nbytes - off);
+        f.seek(tdoPos - nbytes + off);
+        if (!fsReadExact(f, tdiBuf, chunk)) { ok = false; break; }
+
+        if (hasTdo) {
+          f.seek(tdoPos + off);
+          if (!fsReadExact(f, tmsBuf, chunk)) { ok = false; break; } // reuse tmsBuf for expected TDO
+
+          if (hasCustomMask) {
+            f.seek(mskPos + off);
+            if (!fsReadExact(f, tdoBuf, chunk)) { ok = false; break; } // reuse tdoBuf for MASK
+          } else {
+            memset(tdoBuf, 0xFF, chunk);
+          }
+        }
+
+        for (uint32_t i = 0; i < chunk && bitIdx < nbits; i++) {
+          uint8_t d = tdiBuf[i], cap = 0;
+          for (uint8_t b = 0; b < 8 && bitIdx < nbits; b++, bitIdx++) {
+            bool lastBit = (bitIdx == nbits - 1);
+            uint8_t v = clk(lastBit, (d >> b) & 1);
+            if (v) cap |= (1 << b);
+          }
+          if (hasTdo && ((cap ^ tmsBuf[i]) & tdoBuf[i])) {
+            emuErr = 6; ok = false; break;
+          }
+        }
+        lastActivity = millis();
+        vTaskDelay(1);
+      }
+
+      if (ok && hasTdo) {
+        f.seek(hasCustomMask ? (mskPos + nbytes) : mskPos);
+      }
+      emuDone = f.position();
+      curTap = isIr ? TS_IREXIT1 : TS_DREXIT1;
+      jtagGoto(endIdle ? TS_IDLE : (isIr ? TS_IRPAUSE : TS_DRPAUSE));
+    } else if (op == 0x04) { // OP_RUNTEST
+      uint8_t rSt, eSt; uint32_t clocks, dMs;
+      if (!fsReadExact(f, &rSt, 1) || !fsReadExact(f, &eSt, 1) ||
+          !fsReadExact(f, &clocks, 4) || !fsReadExact(f, &dMs, 4)) { ok = false; break; }
+      jtagGoto(rSt);
+      for (uint32_t c = 0; c < clocks; c++) {
+        clk(rSt == TS_RESET, false);
+        if ((c & 0x3FFF) == 0x3FFF) {
+          lastActivity = millis();
+          vTaskDelay(1);
+        }
+      }
+      if (dMs) vTaskDelay(pdMS_TO_TICKS(dMs));
+      jtagGoto(eSt);
+    } else if (op == 0x06) { // v0.04esp OP_SHIFTZ: flags, nbits, zlen, raw deflate
+      uint8_t flags; uint32_t nbits, zlen;
+      if (!fsReadExact(f, &flags, 1) || !fsReadExact(f, &nbits, 4) || !fsReadExact(f, &zlen, 4)) { ok = false; break; }
+      ok = shiftZ(f, flags, nbits, zlen);
+    } else if (op == 0x05) { // OP_FREQ
+      uint32_t hz;
+      if (!fsReadExact(f, &hz, 4)) { ok = false; break; }
+    } else {
+      emuErr = 4; ok = false; break;
+    }
+  }
+
+  tapReset();
+  REG_WRITE(GPIO_OUT_W1TC_REG, M_TCK);
+  f.close();
+
+  if (ok) {
+    cachedIdcode = readJtagIdcode();
+    emuDone  = emuTotal;
+    emuState = ESP_ST_PLAY_OK;
+  } else {
+    if (!emuErr) emuErr = 4;
+    emuState = ESP_ST_ERR;
+  }
+  vTaskDelete(nullptr);
+}
+
+static void drainRingToFs() {
+  uint8_t tmp[512];
+  while (ringUsed() > 0) {
+    size_t n = 0;
+    portENTER_CRITICAL(&fsMux);
+    while (n < sizeof(tmp) && ringUsed() > 0) {
+      tmp[n++] = fsRing[ringTail & (FS_RING_SIZE - 1)];
+      ringTail = ringTail + 1;
+    }
+    portEXIT_CRITICAL(&fsMux);
+
+    if (n > 0 && jbinFile) {
+      if (jbinFile.write(tmp, n) != n) {
+        emuErr = 2; emuState = ESP_ST_ERR; return;
+      }
+      // Compute IEEE 802.3 CRC32 (matches rsv_crc in update_3.c)
+      emuCrc = esp_rom_crc32_le(emuCrc, tmp, n);
+      emuDone += n;
+    }
+  }
+}
+
+static void serviceLittleFs() {
+  if (emuState == ESP_ST_UPLOADING) drainRingToFs();
+
+  uint8_t cmd = pendingCmd;
+  if (!cmd) return;
+  pendingCmd = 0;
+
+  if (cmd == ESP_CMD_BEGIN_UP) {
+    if (jbinFile) jbinFile.close();
+    portENTER_CRITICAL(&fsMux);
+    ringHead = 0; ringTail = 0;
+    portEXIT_CRITICAL(&fsMux);
+    emuErr = 0; emuDone = 0; emuTotal = 0; emuCrc = 0;
+    jbinFile = LittleFS.open(JBIN_PATH, "w");
+    emuState = jbinFile ? ESP_ST_UPLOADING : ESP_ST_ERR;
+    if (!jbinFile) emuErr = 1;
+  } else if (cmd == ESP_CMD_END_UP) {
+    drainRingToFs();
+    if (jbinFile) { jbinFile.flush(); jbinFile.close(); }
+    if (emuState != ESP_ST_ERR) emuState = ESP_ST_UPLOAD_OK;
+  } else if (cmd == ESP_CMD_START_PLAY) {
+    if (emuState != ESP_ST_PLAYING) {
+      emuErr   = 0;
+      emuDone  = 0;
+      emuTotal = 0;
+      emuState = ESP_ST_PLAYING;
+      xTaskCreate(jtagPlayTask, "jtag_play", 4096, nullptr, 2, nullptr);
+    }
+  } else if (cmd == ESP_CMD_ABORT) {
+    if (jbinFile) jbinFile.close();
+    emuState = ESP_ST_IDLE;
+  }
 }
 
 // ---------------- Stream I/O ----------------
@@ -471,6 +878,7 @@ static volatile bool rtcSaveReq = false, timeValid = false;
 static const char* volatile timeSrc = "none";
 static time_t lastNtp = 0;
 static uint32_t lastSave = 0;
+static volatile bool ntpLock = false, ntpStopReq = false;   // RAM only: cleared on reboot
 
 static uint8_t bcd(int v) { return ((v / 10) << 4) | (v % 10); }
 static int unbcd(uint8_t b) { return (b >> 4) * 10 + (b & 0x0F); }
@@ -544,6 +952,7 @@ static void setEpoch(time_t e, const char* src) {
   timeval tv = {e, 0};
   settimeofday(&tv, nullptr);
   timeValid = true; timeSrc = src; rtcSaveReq = true;
+  ntpLock = true; ntpStopReq = true;                   // manual set (bus/cmd): NTP off until reboot
 }
 
 static void rtcFromRegs(const uint8_t* r) {           // regs 0..6 -> system time
@@ -574,6 +983,22 @@ static void rtcPreload(uint8_t p, bool log) {
   if (log) rlPush('W', p, t + p, len, len);
 }
 
+static int i2cSlaveReadFrame(uint8_t* dst, int maxLen) {
+  int k = 0;
+  uint32_t t0 = millis();
+  while (k < maxLen) {
+    int r = i2c_slave_read_buffer(RTC_PORT, dst + k, maxLen - k, pdMS_TO_TICKS(2));
+    if (r > 0) {
+      k += r;
+      t0 = millis();
+      continue;
+    }
+    if (!i2c_ll_is_bus_busy(&I2C0)) break;
+    if (millis() - t0 > 50) break;
+  }
+  return k;
+}
+
 static void rtcSlaveTask(void*) {
   uint8_t rx[32];
   uint32_t lastTick = millis();
@@ -582,13 +1007,76 @@ static void rtcSlaveTask(void*) {
   for (;;) {
     int n = i2c_slave_read_buffer(RTC_PORT, rx, 1, pdMS_TO_TICKS(5));
     if (n == 1) {
-      uint8_t p0 = rx[0] % RTC_NREG;
+      uint8_t reg = rx[0];
+      if (reg == EMU_REG_ID) {
+        uint32_t id = cachedIdcode;
+        uint8_t resp[EMU_ID_LEN] = {
+          'E', 'S', 'P', '3',
+          (uint8_t)(id),
+          (uint8_t)(id >> 8),
+          (uint8_t)(id >> 16),
+          (uint8_t)(id >> 24)
+        };
+        i2c_ll_txfifo_rst(&I2C0);
+        i2c_ll_write_txfifo(&I2C0, resp, EMU_ID_LEN);
+        rlPush('W', reg, resp, EMU_ID_LEN, EMU_ID_LEN);
+        idcodeRefreshReq = true;
+        continue;
+      }
+      if (reg == EMU_REG_STAT) {
+        uint8_t st[16];
+        fillStatBuf(st);
+        i2c_ll_txfifo_rst(&I2C0);
+        i2c_ll_write_txfifo(&I2C0, st, 16);
+        continue;
+      }
+      if (reg == EMU_REG_CTRL) {
+        uint8_t cmd = 0;
+        if (i2c_slave_read_buffer(RTC_PORT, &cmd, 1, pdMS_TO_TICKS(20)) == 1) {
+          lastActivity = millis();
+          pendingCmd = cmd;
+        }
+        continue;
+      }
+      if (reg == EMU_REG_DATA) {
+        uint8_t len = 0;
+        if (i2c_slave_read_buffer(RTC_PORT, &len, 1, pdMS_TO_TICKS(20)) == 1 && len > 0 && len <= 96) {
+          uint8_t pkt[96];
+          int got = 0;
+          uint32_t t0 = millis();
+          while (got < len && (millis() - t0) < 20) {
+            int r = i2c_slave_read_buffer(RTC_PORT, pkt + got, len - got, pdMS_TO_TICKS(5));
+            if (r > 0) got += r;
+          }
+          lastActivity = millis();
+          if (got == len) {
+            portENTER_CRITICAL(&fsMux);
+            if (ringFree() >= (uint32_t)len) {
+              for (int i = 0; i < len; i++) {
+                fsRing[ringHead & (FS_RING_SIZE - 1)] = pkt[i];
+                ringHead = ringHead + 1;
+              }
+            } else {
+              emuState = ESP_ST_ERR;
+              emuErr   = 3; // ring overflow
+            }
+            portEXIT_CRITICAL(&fsMux);
+          } else {
+            emuState = ESP_ST_ERR;
+            emuErr   = 8; // short I2C data frame
+          }
+        } else {
+          emuState = ESP_ST_ERR;
+          emuErr   = 9; // invalid I2C chunk length
+        }
+        continue;
+      }
+
+      uint8_t p0 = reg % RTC_NREG;
       rptr = p0;
       rtcPreload(p0, false);                           // ready before Sr + read
 
-      int k = 0, r;                                    // rest of a register write
-      while (k < (int)sizeof(rx) &&
-             (r = i2c_slave_read_buffer(RTC_PORT, rx + k, sizeof(rx) - k, 1)) > 0) k += r;
+      int k = i2cSlaveReadFrame(rx, sizeof(rx));       // rest of a register write
 
       if (k > 0) {
         uint8_t t[RTC_NREG], p = p0;
@@ -632,16 +1120,25 @@ static void rtcSlaveBegin() {
   c.slave.slave_addr = RTC_ADDR;
   c.slave.maximum_speed = 400000;
   ESP_ERROR_CHECK(i2c_param_config(RTC_PORT, &c));
-  ESP_ERROR_CHECK(i2c_driver_install(RTC_PORT, c.mode, 128, 128, ESP_INTR_FLAG_IRAM));
+  ESP_ERROR_CHECK(i2c_driver_install(RTC_PORT, c.mode, 4096, 128, ESP_INTR_FLAG_IRAM));
   i2c_ll_set_rxfifo_full_thr(&I2C0, 1);                // interrupt on every byte
   rtcI2cOn = true;
   xTaskCreate(rtcSlaveTask, "rtc_slv", 4096, nullptr, configMAX_PRIORITIES - 1, &rtcTask);
 }
 
 static void ntpCb(struct timeval*) {
+  if (ntpLock) return;                                 // blocked sync: don't touch state
   timeValid = true; timeSrc = "ntp"; lastNtp = time(nullptr);
   portENTER_CRITICAL(&rtcMux); rr[0x0F] &= ~0x80; portEXIT_CRITICAL(&rtcMux); // clear OSF
+  rtcFill();
   rtcSaveReq = true;
+}
+
+extern "C" void sntp_sync_time(struct timeval* tv) {   // overrides IDF weak default
+  LOG("sntp_sync_time lock=%d\n", ntpLock);
+  if (ntpLock || tv->tv_sec < TIME_MIN_VALID) return;  // manual lock or bogus time: ignore
+  settimeofday(tv, nullptr);
+  sntp_set_sync_status(SNTP_SYNC_STATUS_COMPLETED);
 }
 
 static void applyTz() { setenv("TZ", cfg.tz.c_str(), 1); tzset(); }
@@ -659,10 +1156,15 @@ static void rtcBegin() {
   int64_t e = prefs.getLong64("rtc_t", 0);
   prefs.end();
   rr[0x0E] = 0x1C;                                     // DS3231 default control
-  if (e > 1600000000) {
+
+  int64_t now = (int64_t)time(nullptr);                // survives deep sleep / soft reset
+  if (now >= TIME_MIN_VALID) {                         // clock already valid: keep it
+    timeValid = true; timeSrc = "rtc";
+  } else if (e >= TIME_MIN_VALID) {                    // clock invalid, NVS valid: restore
     timeval tv = {(time_t)e, 0}; settimeofday(&tv, nullptr);
     timeValid = true; timeSrc = "nvs";
   } else rr[0x0F] = 0x80;                              // OSF: time invalid
+
   rtcFill();
   lastSave = millis();
   sntp_set_time_sync_notification_cb(ntpCb);
@@ -678,6 +1180,7 @@ static void rtcTick() {
   uint32_t now = millis();
   static uint32_t last_ms = 0;
   if ((uint32_t)(now - last_ms) >= 1000) { last_ms = now; rtcFill(); }
+  if (ntpStopReq) { ntpStopReq = false; esp_sntp_stop(); }   // sntp_stop() on IDF 4.x
   if (!timeValid) return;
   if (rtcSaveReq || (cfg.rtcSaveMin && now - lastSave > cfg.rtcSaveMin * 60000UL)) {
     rtcSaveReq = false;
@@ -700,6 +1203,7 @@ static void rtcInfo(Stream& s) {
   s.printf("source=%s%s\n", timeSrc, timeValid ? "" : " (invalid)");
   if (lastNtp) { fmtTime(b, sizeof(b), lastNtp); s.printf("last_ntp=%s\n", b); }
   else s.print("last_ntp=never\n");
+  s.printf("ntp=%s\n", ntpLock ? "locked (manual, until reboot)" : "auto");
   s.printf("save_interval=%u min%s\n", cfg.rtcSaveMin, cfg.rtcSaveMin ? "" : " (on set/NTP only)");
   s.printf("osf=%u mode=%s\n", rr[0x0F] >> 7, (rr[2] & 0x40) ? "12h" : "24h");
   s.printf("radio=%s radiooff=%u s%s\n", radioOn ? "on" : "off", cfg.radioS, cfg.radioS ? "" : " (off)");
@@ -811,7 +1315,8 @@ static void wifiTick() {
     case W_STA_CONN:
       if (WiFi.status() == WL_CONNECTED) {
         wst = W_STA_OK; startServices();
-        configTzTime(cfg.tz.c_str(), NTP1, NTP2);      // SNTP, resyncs every hour
+        if (!ntpLock) configTzTime(cfg.tz.c_str(), NTP1, NTP2);   // SNTP, hourly resync
+        else applyTz();                                          // manual lock: TZ only
         LOG("Wi-Fi: STA %s\n", WiFi.localIP().toString().c_str());
       } else if (now - wT0 > cycleMs()) startAP();
       break;
@@ -1162,6 +1667,11 @@ static bool handleXvc(Stream& s) {
         tdoBuf[2] == 0x00 && tdoBuf[3] == 0x03)
       Serial.println("TAP reset detected (IDCODE seen)");
 
+    if (bytes == 4 && tmsBuf[0] == 0x00 && (tdoBuf[0] & 1) && tdoBuf[3] != 0xFF) {
+        cachedIdcode = (uint32_t)tdoBuf[0] | ((uint32_t)tdoBuf[1] << 8) |
+                      ((uint32_t)tdoBuf[2] << 16) | ((uint32_t)tdoBuf[3] << 24);
+    }
+
     return writeN(s, tdoBuf, bytes);
   }
 
@@ -1198,11 +1708,15 @@ void setup() {
   siPins();                                  // FPGA bus: software master
 
   loadCfg();
+  if (!LittleFS.begin(true)) {
+    Serial.println("LittleFS mount failed");
+  }
   rtcBegin();                               // NVS time + DS3231 slave on 0/10
   WiFi.persistent(false);                   // credentials live in our NVS namespace
   startWiFi();                              // STA (if set) <-> AP cycle
 
-  tapReset();
+  // tapReset();
+  cachedIdcode = readJtagIdcode();
   delay(500);
   flushIn(Serial);
   lastActivity = millis();
@@ -1233,6 +1747,7 @@ void loop() {
     }
   } else {
     if (client) { client.stop(); LOG("XVC client disconnected\n"); }
+    if (idcodeRefreshReq) { idcodeRefreshReq = false; cachedIdcode = readJtagIdcode(); }
     while (Serial.available()) {
       usbActive = true;
       lastActivity = millis();
@@ -1243,6 +1758,7 @@ void loop() {
   wifiTick();
   ledTick();
   rtcTick();
+  serviceLittleFs();
   ahtTick();
 
   if (monS && (monS != &client || client.connected())) rlDump(*monS);
