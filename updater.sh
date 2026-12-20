@@ -1,7 +1,7 @@
 #!/bin/bash
 shopt -s nullglob
 
-VER='v0.06j'
+VER='v0.06m'
 REF='main'
 ZIP="fnirsi_1013d_updater ${VER}.zip"
 DIR="fnirsi_1013d_updater ${VER}"
@@ -11,7 +11,7 @@ wget "https://github.com/Atlan4/Fnirsi1013D/raw/$REF/Verzia%201.xxx/DSO%201.xxx/
 unzip "$ZIP" -d "$DIR"
 patch -p0 < "fnirsi_1013d_updater_${VER}_esp32-c3_i2c.patch"
 cd "$DIR/fnirsi_1013d_updater"
-make clean && make build
+make clean && make -j$(nproc) build
 BIN="$PWD/dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin"
 
 echo '------------------------------------------------------------------------------'

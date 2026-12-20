@@ -1,6 +1,6 @@
-diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/DS3231.c" "fnirsi_1013d_updater v0.06j/fnirsi_1013d_updater/DS3231.c"
---- "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/DS3231.c"	2025-11-10 05:37:04.000000000 -0300
-+++ "fnirsi_1013d_updater v0.06j/fnirsi_1013d_updater/DS3231.c"	2026-12-19 21:48:21.238601244 -0300
+diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/DS3231.c" "fnirsi_1013d_updater v0.06m/fnirsi_1013d_updater/DS3231.c"
+--- "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/DS3231.c"	2025-11-10 05:37:04.000000000 -0300
++++ "fnirsi_1013d_updater v0.06m/fnirsi_1013d_updater/DS3231.c"	2026-12-20 09:27:01.640864430 -0300
 @@ -363,4 +363,23 @@
  //******************************** End DS3231 **********************************
  //******************************************************************************
@@ -25,9 +25,9 @@ diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/
 +  tp_i2c_send_data(RTC_DEVICE_ADDR, reg, (uint8 *)buf, len);
 +  return(1);
 +}
-diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/DS3231.h" "fnirsi_1013d_updater v0.06j/fnirsi_1013d_updater/DS3231.h"
---- "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/DS3231.h"	2025-10-26 03:42:40.000000000 -0300
-+++ "fnirsi_1013d_updater v0.06j/fnirsi_1013d_updater/DS3231.h"	2026-12-19 21:48:21.238863647 -0300
+diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/DS3231.h" "fnirsi_1013d_updater v0.06m/fnirsi_1013d_updater/DS3231.h"
+--- "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/DS3231.h"	2025-10-26 03:42:40.000000000 -0300
++++ "fnirsi_1013d_updater v0.06m/fnirsi_1013d_updater/DS3231.h"	2026-12-20 09:27:01.641272165 -0300
 @@ -33,3 +33,9 @@
  DWORD get_fattime (void);
  uint8 readtemperature(void);
@@ -38,9 +38,9 @@ diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/
 +uint32 ds3231_read_regs(uint8 reg, uint8 *buf, uint32 len);
 +uint32 ds3231_write_reg(uint8 reg, uint8 val);
 +uint32 ds3231_write_regs(uint8 reg, const uint8 *buf, uint32 len);
-diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/touchpanel.c" "fnirsi_1013d_updater v0.06j/fnirsi_1013d_updater/touchpanel.c"
---- "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/touchpanel.c"	2026-12-19 08:48:02.000000000 -0300
-+++ "fnirsi_1013d_updater v0.06j/fnirsi_1013d_updater/touchpanel.c"	2026-12-19 21:48:21.239847872 -0300
+diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/touchpanel.c" "fnirsi_1013d_updater v0.06m/fnirsi_1013d_updater/touchpanel.c"
+--- "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/touchpanel.c"	2026-12-20 06:44:20.000000000 -0300
++++ "fnirsi_1013d_updater v0.06m/fnirsi_1013d_updater/touchpanel.c"	2026-12-20 09:27:01.641583419 -0300
 @@ -13,6 +13,7 @@
  
  #include "variables.h"
@@ -49,7 +49,7 @@ diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/
  #include "updater_tools.h"     //v0.05a: usb_screenshot_service
  
  //----------------------------------------------------------------------------------------------------------------------------------
-@@ -305,6 +306,9 @@
+@@ -317,6 +318,9 @@
    //Send the low byte second
    tp_i2c_send_byte(reg_addr);
  
@@ -59,9 +59,9 @@ diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/
    //Re start the communication sequence for reading
    tp_i2c_send_start();
    
-diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/update.c" "fnirsi_1013d_updater v0.06j/fnirsi_1013d_updater/update.c"
---- "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/update.c"	2026-12-19 08:48:02.000000000 -0300
-+++ "fnirsi_1013d_updater v0.06j/fnirsi_1013d_updater/update.c"	2026-12-19 21:48:21.240487532 -0300
+diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/update.c" "fnirsi_1013d_updater v0.06m/fnirsi_1013d_updater/update.c"
+--- "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/update.c"	2026-12-20 06:44:20.000000000 -0300
++++ "fnirsi_1013d_updater v0.06m/fnirsi_1013d_updater/update.c"	2026-12-20 09:27:01.642449399 -0300
 @@ -1318,6 +1318,7 @@
      return dest;
  }
@@ -875,10 +875,10 @@ diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/
    }
  
    rsv_line_y += 10;
-diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/updater_tools.c" "fnirsi_1013d_updater v0.06j/fnirsi_1013d_updater/updater_tools.c"
---- "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/updater_tools.c"	2026-12-19 08:49:08.000000000 -0300
-+++ "fnirsi_1013d_updater v0.06j/fnirsi_1013d_updater/updater_tools.c"	2026-12-19 22:10:52.555405917 -0300
-@@ -23,6 +23,8 @@
+diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/updater_tools.c" "fnirsi_1013d_updater v0.06m/fnirsi_1013d_updater/updater_tools.c"
+--- "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/updater_tools.c"	2026-12-20 06:55:17.000000000 -0300
++++ "fnirsi_1013d_updater v0.06m/fnirsi_1013d_updater/updater_tools.c"	2026-12-20 09:27:01.645149733 -0300
+@@ -24,6 +24,8 @@
  
  #include <string.h>
  
@@ -887,15 +887,15 @@ diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/
  //-O3 inlines a lot, the updater has to fit in 321 536 bytes
  #define UT_NOINLINE   __attribute__((noinline))
  
-diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/variables.h" "fnirsi_1013d_updater v0.06j/fnirsi_1013d_updater/variables.h"
---- "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/variables.h"	2026-12-19 08:47:18.000000000 -0300
-+++ "fnirsi_1013d_updater v0.06j/fnirsi_1013d_updater/variables.h"	2026-12-19 21:48:21.241779745 -0300
+diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/variables.h" "fnirsi_1013d_updater v0.06m/fnirsi_1013d_updater/variables.h"
+--- "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/variables.h"	2026-12-20 06:45:41.000000000 -0300
++++ "fnirsi_1013d_updater v0.06m/fnirsi_1013d_updater/variables.h"	2026-12-20 09:27:01.646189905 -0300
 @@ -16,7 +16,7 @@
  //----------------------------------------------------------------------------------------------------------------------------------
  //Version info
  //----------------------------------------------------------------------------------------------------------------------------------
--#define VERSION_STRING             "v0.06j" //v0.06i + spi warning text, reserve 8 MB and more kept folders, terminal reserve and tp test
-+#define VERSION_STRING             "v0.06jesp" //v0.06i + spi warning text, reserve 8 MB and more kept folders, terminal reserve and tp test; + EF2 via I2C/ESP32-C3
+-#define VERSION_STRING             "v0.06m" //v0.06l + USB terminal off asks (Confirm / Cancel), rescue terminal at the start, battery check before a write, bat ping stat time opt, #READY, console_log. Before: v0.06k + no time / battery / touch over the lcd test pattern (upd_screen_owned), lcd off. Before: v0.06j + display and touch from the terminal: lcd test preset edge save, tp save, tp cfg, cfg checksum
++#define VERSION_STRING             "v0.06mesp" //v0.06l + USB terminal off asks (Confirm / Cancel), rescue terminal at the start, battery check before a write, bat ping stat time opt, #READY, console_log. Before: v0.06k + no time / battery / touch over the lcd test pattern (upd_screen_owned), lcd off. Before: v0.06j + display and touch from the terminal: lcd test preset edge save, tp save, tp cfg, cfg checksum
  
  #define VERSION_STRING_XPOS             560     //730//698//690//681     //690 
  #define VERSION_STRING_YPOS              20     //24
