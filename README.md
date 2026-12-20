@@ -523,6 +523,8 @@ echo -n "rtcmon[1]:" | nc HOST 2542      # Ctrl+C to stop
 | `wifiap[ssid:password]:` | AP SSID and password (empty = open; otherwise 8–63 chars) | reboot |
 | `wifista[ssid:password:timeout]:` | Join a WLAN; timeout `0` (= 180 s) or 5–3600 s | reboot |
 | `wifista[off]:` | AP only | reboot |
+| `wifiap[force]:` | Leave STA and start the AP now. The STA ⇄ AP cycle continues (back to STA after `timeout` with no client) | now |
+| `wifista[force]:` | Leave the AP and try STA now. The cycle continues (back to AP if it fails for `timeout`) | now |
 | `wifichannel[auto\|1..13]:` | AP channel (`auto` = least busy of 1/6/11) | reboot (AP) |
 | `wifibandwidth[20\|40]:` | HT20 or HT40 | reboot |
 | `wifipower[n]:` | 2–20 dBm, rounded to 2, 5, 7, 8.5, 11, 13, 14, 15, 16.5, 18, 20 | now |
@@ -539,6 +541,17 @@ Defaults: AP `ESP32-XVC` / `xvc12345`, channel 11, HT40, 2 dBm, STA off, radio o
         │                          └──► STA connecting│
         └────────── no client for timeout ────────────┘
 ```
+
+`wifiap[force]:` and `wifista[force]:` jump to the other phase immediately, without a reboot or an NVS write.
+The cycle then continues as usual. `wifista[force]:` answers `ERR` when no STA is configured.
+Over USB they also turn the radio back on.
+
+```bash
+echo -n "wifiap[force]:"  | nc esp-1013dw.local 2542 -w 3
+echo -n "wifista[force]:" | nc esp-1013dw.local 2542 -w 3
+```
+
+**After switching, the host may change:** after `wifiap[force]:` the ESP is at `192.168.4.1` on its own AP, so you have to join `ESP32-XVC` (or current AP-SSID) to reach it. After `wifista[force]:` it's on your WLAN, through mDNS or the DHCP address. The `esp-1013dw.local` is expected to work for both cases.
 
 ### ESP32 firmware update (OTA)
 Both methods write to the inactive OTA slot. If an update fails, the old firmware stays active.

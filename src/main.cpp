@@ -1307,8 +1307,23 @@ static void radioOff() {
   LOG("Radio off (RTC still running)\n");
 }
 
+// wifiap[force] / wifista[force]: switch after the reply is sent
+enum { WF_NONE, WF_AP, WF_STA };
+static volatile uint8_t wForce = WF_NONE;
+static uint32_t wForceT = 0;
+
+static void wifiForceTick() {
+  if (wForce == WF_NONE || millis() - wForceT < 300) return;   // let the reply go out
+  uint8_t f = wForce; wForce = WF_NONE;
+  if (!radioOn) { radioOn = true; setCpuFrequencyMhz(160); }
+  lastActivity = millis();
+  if (f == WF_AP) { LOG("Wi-Fi: forced AP\n");  startAP();  }
+  else            { LOG("Wi-Fi: forced STA\n"); startSTA(); }
+}
+
 // STA <-> AP cycle, each phase lasts sta_timeout (0 = 180 s)
 static void wifiTick() {
+  wifiForceTick();
   if (!radioOn) return;
   uint32_t now = millis();
   switch (wst) {
@@ -1501,6 +1516,13 @@ static void handleText(Stream& s, char* cmd) {
   if (!strcmp(cmd, "wifiinfo")) { wifiInfo(s); return; }
 
   if (!strcmp(cmd, "wifiap")) {
+    if (arg && !strcmp(arg, "force")) {
+      if (radioOn && wst == W_AP) { wT0 = millis(); reply(s, "Already AP (cycle timer restarted).\nOK\n"); return; }
+      wForce = WF_AP; wForceT = millis();
+      reply(s, staEnabled() ? "Switching to AP (back to STA after timeout with no client).\nOK\n"
+                            : "Switching to AP.\nOK\n");
+      return;
+    }
     char* p = arg ? strchr(arg, ':') : nullptr;
     if (!p) { reply(s, "ERR use wifiap[ssid:password]\n"); return; }
     *p++ = 0;
@@ -1510,6 +1532,13 @@ static void handleText(Stream& s, char* cmd) {
   }
 
   if (!strcmp(cmd, "wifista")) {
+    if (arg && !strcmp(arg, "force")) {
+      if (!staEnabled()) { reply(s, "ERR STA not configured, use wifista[ssid:password:timeout]\n"); return; }
+      if (radioOn && wst != W_AP) { reply(s, "Already STA.\nOK\n"); return; }
+      wForce = WF_STA; wForceT = millis();
+      reply(s, "Switching to STA (back to AP if it fails for timeout).\nOK\n");
+      return;
+    }
     if (arg && !strcmp(arg, "off")) { cfg.staSsid = ""; cfg.staPass = ""; saveCfg(); rebootReply(s); return; }
     char* p1 = arg ? strchr(arg, ':') : nullptr;
     char* p2 = arg ? strrchr(arg, ':') : nullptr;
