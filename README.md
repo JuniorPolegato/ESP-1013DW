@@ -230,6 +230,8 @@ ESP-1013DW/
 │   └── i2c_mem2.cpp               # 1 MB hardware-Wire read test
 ├── fnirsi_1013d_updater_v0.06j_esp32-c3_i2c.patch  # Atlan's updater v0.06j -> v0.06jesp
 ├── updater.sh                     # download, patch, build and copy the updater to the SD card
+├── fnirsi_1013d_scope_v1.01m0_esp32-c3_i2c.patch   # Atlan's scope firmware v1.01m0 -> v1.01esp
+├── scope.sh                       # download, patch, build and copy the scope firmware to the SD card
 ├── openfpgaloader_juniorpolegato.patch
 ├── assets/                        # images and videos
 ├── LICENSE
@@ -590,6 +592,21 @@ The FNIRSI firmware drives I2C by bit-banging, with no clock stretching. To make
 2. In `DS3231.c`, added functions to operate with FPGA/JTAG via I2C.
 
 For the FPGA update from the scope, see [updater v0.06jesp](#fpga-update-from-the-scope-over-i2c-updater-v006jesp).
+
+### Patched scope firmware (v1.01m0 → v1.01esp)
+`fnirsi_1013d_scope_v1.01m0_esp32-c3_i2c.patch` applies change 1 to Atlan's scope firmware v1.01m0:
+
+| File | Change |
+|---|---|
+| `touchpanel.c` | `#include "DS3231.h"` and `tp_delay(100)` before the repeated START to `RTC_DEVICE_ADDR` |
+| `nbproject/Makefile-Debug.mk` | `-fno-tree-loop-distribute-patterns`, so GCC can't emit `strlen`/`memset` calls (`NO_STDLIB`) |
+| `variables.h` | `VERSION_STRING` → `"v1.01esp"` |
+
+Mount the SD card, then run:
+```bash
+./scope.sh
+```
+It works the same way as `updater.sh`: it downloads at `REF`, patches, builds, asks which volume to use, and replaces `scope v*esp.bin` in `firmware Atlan & PECO/`.
 
 ## FPGA test design
 `i2c_test/i2c_mem.v` is an I2C slave at **0x42** with a 15-bit auto-increment pointer:
