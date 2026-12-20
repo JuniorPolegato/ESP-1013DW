@@ -1,7 +1,7 @@
 #!/bin/bash
 shopt -s nullglob
 
-VER='v0.06m'
+VER='v0.06s'
 REF='main'
 ZIP="fnirsi_1013d_updater ${VER}.zip"
 DIR="fnirsi_1013d_updater ${VER}"

@@ -1,6 +1,6 @@
-diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/DS3231.c" "fnirsi_1013d_updater v0.06m/fnirsi_1013d_updater/DS3231.c"
---- "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/DS3231.c"	2025-11-10 05:37:04.000000000 -0300
-+++ "fnirsi_1013d_updater v0.06m/fnirsi_1013d_updater/DS3231.c"	2026-12-20 09:27:01.640864430 -0300
+diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06s.orig/fnirsi_1013d_updater/DS3231.c" "fnirsi_1013d_updater v0.06s/fnirsi_1013d_updater/DS3231.c"
+--- "fnirsi_1013d_updater v0.06s.orig/fnirsi_1013d_updater/DS3231.c"	2025-11-10 05:37:04.000000000 -0300
++++ "fnirsi_1013d_updater v0.06s/fnirsi_1013d_updater/DS3231.c"	2026-12-20 15:05:28.474194457 -0300
 @@ -363,4 +363,23 @@
  //******************************** End DS3231 **********************************
  //******************************************************************************
@@ -25,9 +25,9 @@ diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/
 +  tp_i2c_send_data(RTC_DEVICE_ADDR, reg, (uint8 *)buf, len);
 +  return(1);
 +}
-diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/DS3231.h" "fnirsi_1013d_updater v0.06m/fnirsi_1013d_updater/DS3231.h"
---- "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/DS3231.h"	2025-10-26 03:42:40.000000000 -0300
-+++ "fnirsi_1013d_updater v0.06m/fnirsi_1013d_updater/DS3231.h"	2026-12-20 09:27:01.641272165 -0300
+diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06s.orig/fnirsi_1013d_updater/DS3231.h" "fnirsi_1013d_updater v0.06s/fnirsi_1013d_updater/DS3231.h"
+--- "fnirsi_1013d_updater v0.06s.orig/fnirsi_1013d_updater/DS3231.h"	2025-10-26 03:42:40.000000000 -0300
++++ "fnirsi_1013d_updater v0.06s/fnirsi_1013d_updater/DS3231.h"	2026-12-20 15:05:28.474714738 -0300
 @@ -33,3 +33,9 @@
  DWORD get_fattime (void);
  uint8 readtemperature(void);
@@ -38,9 +38,9 @@ diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/
 +uint32 ds3231_read_regs(uint8 reg, uint8 *buf, uint32 len);
 +uint32 ds3231_write_reg(uint8 reg, uint8 val);
 +uint32 ds3231_write_regs(uint8 reg, const uint8 *buf, uint32 len);
-diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/touchpanel.c" "fnirsi_1013d_updater v0.06m/fnirsi_1013d_updater/touchpanel.c"
---- "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/touchpanel.c"	2026-12-20 06:44:20.000000000 -0300
-+++ "fnirsi_1013d_updater v0.06m/fnirsi_1013d_updater/touchpanel.c"	2026-12-20 09:27:01.641583419 -0300
+diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06s.orig/fnirsi_1013d_updater/touchpanel.c" "fnirsi_1013d_updater v0.06s/fnirsi_1013d_updater/touchpanel.c"
+--- "fnirsi_1013d_updater v0.06s.orig/fnirsi_1013d_updater/touchpanel.c"	2026-12-20 06:44:20.000000000 -0300
++++ "fnirsi_1013d_updater v0.06s/fnirsi_1013d_updater/touchpanel.c"	2026-12-20 15:05:28.474937391 -0300
 @@ -13,6 +13,7 @@
  
  #include "variables.h"
@@ -59,9 +59,9 @@ diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/
    //Re start the communication sequence for reading
    tp_i2c_send_start();
    
-diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/update.c" "fnirsi_1013d_updater v0.06m/fnirsi_1013d_updater/update.c"
---- "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/update.c"	2026-12-20 06:44:20.000000000 -0300
-+++ "fnirsi_1013d_updater v0.06m/fnirsi_1013d_updater/update.c"	2026-12-20 09:27:01.642449399 -0300
+diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06s.orig/fnirsi_1013d_updater/update.c" "fnirsi_1013d_updater v0.06s/fnirsi_1013d_updater/update.c"
+--- "fnirsi_1013d_updater v0.06s.orig/fnirsi_1013d_updater/update.c"	2026-12-20 13:23:03.000000000 -0300
++++ "fnirsi_1013d_updater v0.06s/fnirsi_1013d_updater/update.c"	2026-12-20 15:05:28.475722069 -0300
 @@ -1318,6 +1318,7 @@
      return dest;
  }
@@ -70,7 +70,7 @@ diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/
  int my_strlen(const char *s)
  {
      int len = 0;
-@@ -4058,12 +4059,735 @@
+@@ -4248,12 +4249,735 @@
    return(b[0] | (b[1] << 8) | (b[2] << 16) | ((uint32)b[3] << 24));
  }
  
@@ -808,7 +808,7 @@ diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/
  
    svf_buffers_init();
    svf_show_bar = 0;
-@@ -4097,6 +4821,49 @@
+@@ -4287,6 +5011,49 @@
      rsv_str(p, ": no answer over JTAG (check TCK, TMS, TDI, TDO and GND).");
      rsv_line(t, ORANGE_COLOR);
      fpga_log_add("JTAG IDCODE no answer");
@@ -858,26 +858,30 @@ diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/
      return(2);
    }
  
-@@ -4444,6 +5211,16 @@
+@@ -4864,6 +5631,20 @@
  
-     if(!idok)
-       return;
-+
+   if(file == FPGA_FILE_SVF)
+   {
 +    if(idok == 3)  // JTAG via I2C/ESP32-C3
 +    {
 +      rsv_line_y += 10;
 +      rsv_line("EF2 confirmed via ESP32-C3 at I2C 0x68.", GREEN_COLOR);
 +      rsv_line("FPGA.svf will be compiled, sent via I2C to LittleFS, and played to EF2.", WHITE_COLOR);
-+      if(fpga_ask("Program", 90, "Cancel"))
-+        fpga_esp32_program_svf();
++
++      if(!fpga_q("Program", 90, "Cancel"))
++        return;
++
++      fpga_log_add("via ESP32-C3 (I2C)");
++      fpga_result = fpga_esp32_program_svf() ? 0 : 2;
 +      return;
 +    }
-   }
- 
-   rsv_line_y += 10;
-diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/updater_tools.c" "fnirsi_1013d_updater v0.06m/fnirsi_1013d_updater/updater_tools.c"
---- "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/updater_tools.c"	2026-12-20 06:55:17.000000000 -0300
-+++ "fnirsi_1013d_updater v0.06m/fnirsi_1013d_updater/updater_tools.c"	2026-12-20 09:27:01.645149733 -0300
++
+     if((type == FPGAT_EF2) || (idok == 1))
+     {
+       p = rsv_str(t, fpga_base(FPGA_SVF_PATH));
+diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06s.orig/fnirsi_1013d_updater/updater_tools.c" "fnirsi_1013d_updater v0.06s/fnirsi_1013d_updater/updater_tools.c"
+--- "fnirsi_1013d_updater v0.06s.orig/fnirsi_1013d_updater/updater_tools.c"	2026-12-20 13:23:03.000000000 -0300
++++ "fnirsi_1013d_updater v0.06s/fnirsi_1013d_updater/updater_tools.c"	2026-12-20 15:05:28.478074878 -0300
 @@ -24,6 +24,8 @@
  
  #include <string.h>
@@ -887,15 +891,15 @@ diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/
  //-O3 inlines a lot, the updater has to fit in 321 536 bytes
  #define UT_NOINLINE   __attribute__((noinline))
  
-diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/variables.h" "fnirsi_1013d_updater v0.06m/fnirsi_1013d_updater/variables.h"
---- "fnirsi_1013d_updater v0.06m.orig/fnirsi_1013d_updater/variables.h"	2026-12-20 06:45:41.000000000 -0300
-+++ "fnirsi_1013d_updater v0.06m/fnirsi_1013d_updater/variables.h"	2026-12-20 09:27:01.646189905 -0300
+diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06s.orig/fnirsi_1013d_updater/variables.h" "fnirsi_1013d_updater v0.06s/fnirsi_1013d_updater/variables.h"
+--- "fnirsi_1013d_updater v0.06s.orig/fnirsi_1013d_updater/variables.h"	2026-12-20 13:23:16.000000000 -0300
++++ "fnirsi_1013d_updater v0.06s/fnirsi_1013d_updater/variables.h"	2026-12-20 15:07:10.990437165 -0300
 @@ -16,7 +16,7 @@
  //----------------------------------------------------------------------------------------------------------------------------------
  //Version info
  //----------------------------------------------------------------------------------------------------------------------------------
--#define VERSION_STRING             "v0.06m" //v0.06l + USB terminal off asks (Confirm / Cancel), rescue terminal at the start, battery check before a write, bat ping stat time opt, #READY, console_log. Before: v0.06k + no time / battery / touch over the lcd test pattern (upd_screen_owned), lcd off. Before: v0.06j + display and touch from the terminal: lcd test preset edge save, tp save, tp cfg, cfg checksum
-+#define VERSION_STRING             "v0.06mesp" //v0.06l + USB terminal off asks (Confirm / Cancel), rescue terminal at the start, battery check before a write, bat ping stat time opt, #READY, console_log. Before: v0.06k + no time / battery / touch over the lcd test pattern (upd_screen_owned), lcd off. Before: v0.06j + display and touch from the terminal: lcd test preset edge save, tp save, tp cfg, cfg checksum
+-#define VERSION_STRING             "v0.06s" //v0.06r + FPGA second question Yes / Cancel on the screen, stat boot= upd= scope= fpgaver=, narrower file boxes in Settings > Calibration. Before: v0.06q + stat fpga= as the family nibble (1 FNIRSI, 2 EF2, 3 AL3, 4 EP4). Before: v0.06p + FNIRSI firmware: all 3 types to choose on the screen (AL3 / EP4 .bin SPI, EF2 .svf JTAG). Before: v0.06o + FPGA Upload from the terminal without touch (upload fpga [file] [al3|ef2|ep4] [-y]), EP4 FPGA (0x4xxx, SPI flash), type in the .bin name (FPGA_AL3 / FPGA_EP4), FPGA.bin questions. Before: v0.06n + #READY when the PC opens the port (DTR / RTS edge, not the bus reset). Before: v0.06m + SD driver fixes from scope v1.01m2 (25 / 48 MHz by SCR + CMD6, CMD6 checks, init timeout 2 s, card kept selected, range check), stat sdclk. Before: v0.06l + USB terminal off asks (Confirm / Cancel), rescue terminal at the start, battery check before a write, bat ping stat time opt, #READY, console_log. Before: v0.06k + no time / battery / touch over the lcd test pattern (upd_screen_owned), lcd off. Before: v0.06j + display and touch from the terminal: lcd test preset edge save, tp save, tp cfg, cfg checksum
++#define VERSION_STRING             "v0.06sesp" //v0.06r + FPGA second question Yes / Cancel on the screen, stat boot= upd= scope= fpgaver=, narrower file boxes in Settings > Calibration. Before: v0.06q + stat fpga= as the family nibble (1 FNIRSI, 2 EF2, 3 AL3, 4 EP4). Before: v0.06p + FNIRSI firmware: all 3 types to choose on the screen (AL3 / EP4 .bin SPI, EF2 .svf JTAG). Before: v0.06o + FPGA Upload from the terminal without touch (upload fpga [file] [al3|ef2|ep4] [-y]), EP4 FPGA (0x4xxx, SPI flash), type in the .bin name (FPGA_AL3 / FPGA_EP4), FPGA.bin questions. Before: v0.06n + #READY when the PC opens the port (DTR / RTS edge, not the bus reset). Before: v0.06m + SD driver fixes from scope v1.01m2 (25 / 48 MHz by SCR + CMD6, CMD6 checks, init timeout 2 s, card kept selected, range check), stat sdclk. Before: v0.06l + USB terminal off asks (Confirm / Cancel), rescue terminal at the start, battery check before a write, bat ping stat time opt, #READY, console_log. Before: v0.06k + no time / battery / touch over the lcd test pattern (upd_screen_owned), lcd off. Before: v0.06j + display and touch from the terminal: lcd test preset edge save, tp save, tp cfg, cfg checksum
  
  #define VERSION_STRING_XPOS             560     //730//698//690//681     //690 
  #define VERSION_STRING_YPOS              20     //24
