@@ -1,11 +1,10 @@
-diff '--color=auto' -rNub "fnirsi_1013d_updater v0.04.orig/fnirsi_1013d_updater/DS3231.c" "fnirsi_1013d_updater v0.04/fnirsi_1013d_updater/DS3231.c"
---- "fnirsi_1013d_updater v0.04.orig/fnirsi_1013d_updater/DS3231.c"	2025-11-10 05:37:04.000000000 -0300
-+++ "fnirsi_1013d_updater v0.04/fnirsi_1013d_updater/DS3231.c"	2026-12-05 20:51:20.105858171 -0300
+diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/DS3231.c" "fnirsi_1013d_updater v0.06j/fnirsi_1013d_updater/DS3231.c"
+--- "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/DS3231.c"	2025-11-10 05:37:04.000000000 -0300
++++ "fnirsi_1013d_updater v0.06j/fnirsi_1013d_updater/DS3231.c"	2026-12-19 21:48:21.238601244 -0300
 @@ -363,4 +363,23 @@
  //******************************** End DS3231 **********************************
  //******************************************************************************
  
--
 +//******************************************************************************
 +//************************ FPGA Update via I2C/ESP32-C3 ************************
 +//******************************************************************************
@@ -20,15 +19,15 @@ diff '--color=auto' -rNub "fnirsi_1013d_updater v0.04.orig/fnirsi_1013d_updater/
 +  tp_i2c_read_data(RTC_DEVICE_ADDR, reg, buf, len);
 +  return(1);
 +}
-+
+ 
 +uint32 ds3231_write_regs(uint8 reg, const uint8 *buf, uint32 len)
 +{
 +  tp_i2c_send_data(RTC_DEVICE_ADDR, reg, (uint8 *)buf, len);
 +  return(1);
 +}
-diff '--color=auto' -rNub "fnirsi_1013d_updater v0.04.orig/fnirsi_1013d_updater/DS3231.h" "fnirsi_1013d_updater v0.04/fnirsi_1013d_updater/DS3231.h"
---- "fnirsi_1013d_updater v0.04.orig/fnirsi_1013d_updater/DS3231.h"	2025-10-26 03:42:40.000000000 -0300
-+++ "fnirsi_1013d_updater v0.04/fnirsi_1013d_updater/DS3231.h"	2026-12-05 20:51:18.858907988 -0300
+diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/DS3231.h" "fnirsi_1013d_updater v0.06j/fnirsi_1013d_updater/DS3231.h"
+--- "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/DS3231.h"	2025-10-26 03:42:40.000000000 -0300
++++ "fnirsi_1013d_updater v0.06j/fnirsi_1013d_updater/DS3231.h"	2026-12-19 21:48:21.238863647 -0300
 @@ -33,3 +33,9 @@
  DWORD get_fattime (void);
  uint8 readtemperature(void);
@@ -39,24 +38,41 @@ diff '--color=auto' -rNub "fnirsi_1013d_updater v0.04.orig/fnirsi_1013d_updater/
 +uint32 ds3231_read_regs(uint8 reg, uint8 *buf, uint32 len);
 +uint32 ds3231_write_reg(uint8 reg, uint8 val);
 +uint32 ds3231_write_regs(uint8 reg, const uint8 *buf, uint32 len);
-diff '--color=auto' -rNub "fnirsi_1013d_updater v0.04.orig/fnirsi_1013d_updater/nbproject/Makefile-Debug.mk" "fnirsi_1013d_updater v0.04/fnirsi_1013d_updater/nbproject/Makefile-Debug.mk"
---- "fnirsi_1013d_updater v0.04.orig/fnirsi_1013d_updater/nbproject/Makefile-Debug.mk"	2026-12-04 07:03:53.000000000 -0300
-+++ "fnirsi_1013d_updater v0.04/fnirsi_1013d_updater/nbproject/Makefile-Debug.mk"	2026-12-05 22:06:13.666839542 -0300
-@@ -70,7 +70,7 @@
+diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/touchpanel.c" "fnirsi_1013d_updater v0.06j/fnirsi_1013d_updater/touchpanel.c"
+--- "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/touchpanel.c"	2026-12-19 08:48:02.000000000 -0300
++++ "fnirsi_1013d_updater v0.06j/fnirsi_1013d_updater/touchpanel.c"	2026-12-19 21:48:21.239847872 -0300
+@@ -13,6 +13,7 @@
  
+ #include "variables.h"
+ #include "touchpanel.h"
++#include "DS3231.h"
+ #include "updater_tools.h"     //v0.05a: usb_screenshot_service
  
- # C Compiler Flags
--CFLAGS=-Wall -Wno-write-strings -Wno-char-subscripts -fno-stack-protector -DNO_STDLIB=1 -mcpu='arm926ej-s' -O3 -mfloat-abi=soft
-+CFLAGS=-Wall -Wno-write-strings -Wno-char-subscripts -fno-stack-protector -DNO_STDLIB=1 -mcpu='arm926ej-s' -Os -mfloat-abi=soft
+ //----------------------------------------------------------------------------------------------------------------------------------
+@@ -305,6 +306,9 @@
+   //Send the low byte second
+   tp_i2c_send_byte(reg_addr);
  
- # CC Compiler Flags
- CCFLAGS=
-diff '--color=auto' -rNub "fnirsi_1013d_updater v0.04.orig/fnirsi_1013d_updater/update.c" "fnirsi_1013d_updater v0.04/fnirsi_1013d_updater/update.c"
---- "fnirsi_1013d_updater v0.04.orig/fnirsi_1013d_updater/update.c"	2026-12-05 14:02:29.000000000 -0300
-+++ "fnirsi_1013d_updater v0.04/fnirsi_1013d_updater/update.c"	2026-12-06 03:20:49.610232722 -0300
-@@ -14,6 +14,52 @@
++  // give ESP time to load FIFO
++  if (adr_dev == RTC_DEVICE_ADDR) tp_delay(100);
++
+   //Re start the communication sequence for reading
+   tp_i2c_send_start();
+   
+diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/update.c" "fnirsi_1013d_updater v0.06j/fnirsi_1013d_updater/update.c"
+--- "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/update.c"	2026-12-19 08:48:02.000000000 -0300
++++ "fnirsi_1013d_updater v0.06j/fnirsi_1013d_updater/update.c"	2026-12-19 21:48:21.240487532 -0300
+@@ -1318,6 +1318,7 @@
+     return dest;
+ }
  
- //#include <string.h>
++__attribute__((optimize("no-tree-loop-distribute-patterns")))
+ int my_strlen(const char *s)
+ {
+     int len = 0;
+@@ -4058,12 +4059,735 @@
+   return(b[0] | (b[1] << 8) | (b[2] << 16) | ((uint32)b[3] << 24));
+ }
  
 +//------- Binary SVF -> ESP32-C3 LittleFS over I2C -> JTAG -> FPGA ----------
 +#include "DS3231.h"
@@ -104,21 +120,6 @@ diff '--color=auto' -rNub "fnirsi_1013d_updater v0.04.orig/fnirsi_1013d_updater/
 +static uint32  jbin_len  = 0;
 +static uint8   jbin_err  = 0;
 +
- //---------------------------------------------------------------------
- 
- //v0.02w: the reserve and size checks (at the end of this file)
-@@ -1200,6 +1246,7 @@
-     return dest;
- }
- 
-+__attribute__((optimize("no-tree-loop-distribute-patterns")))
- int my_strlen(const char *s)
- {
-     int len = 0;
-@@ -3616,12 +3663,689 @@
-   return(b[0] | (b[1] << 8) | (b[2] << 16) | ((uint32)b[3] << 24));
- }
- 
 +// Read signature + 32-bit JTAG IDCODE from ESP32 emulator at I2C 0x68 reg 0x88.
 +// Returns 1 if the "ESP3" emulator signature is detected, 0 otherwise.
 +static uint32 fpga_esp32_idcode(uint32 *id_out)
@@ -141,7 +142,7 @@ diff '--color=auto' -rNub "fnirsi_1013d_updater v0.04.orig/fnirsi_1013d_updater/
 +  jbin_data[jbin_len++] = v;
 +}
 +
-+static void jbin_put_u16(uint16 v)
++static void __attribute__((unused)) jbin_put_u16(uint16 v)
 +{
 +  jbin_put_u8((uint8)(v & 0xFF));
 +  jbin_put_u8((uint8)(v >> 8));
@@ -807,7 +808,7 @@ diff '--color=auto' -rNub "fnirsi_1013d_updater v0.04.orig/fnirsi_1013d_updater/
  
    svf_buffers_init();
    svf_show_bar = 0;
-@@ -3655,6 +4379,49 @@
+@@ -4097,6 +4821,49 @@
      rsv_str(p, ": no answer over JTAG (check TCK, TMS, TDI, TDO and GND).");
      rsv_line(t, ORANGE_COLOR);
      fpga_log_add("JTAG IDCODE no answer");
@@ -857,7 +858,7 @@ diff '--color=auto' -rNub "fnirsi_1013d_updater v0.04.orig/fnirsi_1013d_updater/
      return(2);
    }
  
-@@ -3987,6 +4754,16 @@
+@@ -4444,6 +5211,16 @@
  
      if(!idok)
        return;
@@ -874,15 +875,27 @@ diff '--color=auto' -rNub "fnirsi_1013d_updater v0.04.orig/fnirsi_1013d_updater/
    }
  
    rsv_line_y += 10;
-diff '--color=auto' -rNub "fnirsi_1013d_updater v0.04.orig/fnirsi_1013d_updater/variables.h" "fnirsi_1013d_updater v0.04/fnirsi_1013d_updater/variables.h"
---- "fnirsi_1013d_updater v0.04.orig/fnirsi_1013d_updater/variables.h"	2026-12-05 13:40:28.000000000 -0300
-+++ "fnirsi_1013d_updater v0.04/fnirsi_1013d_updater/variables.h"	2026-12-05 19:28:05.191527038 -0300
+diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/updater_tools.c" "fnirsi_1013d_updater v0.06j/fnirsi_1013d_updater/updater_tools.c"
+--- "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/updater_tools.c"	2026-12-19 08:49:08.000000000 -0300
++++ "fnirsi_1013d_updater v0.06j/fnirsi_1013d_updater/updater_tools.c"	2026-12-19 22:10:52.555405917 -0300
+@@ -23,6 +23,8 @@
+ 
+ #include <string.h>
+ 
++#pragma GCC optimize ("no-tree-loop-distribute-patterns")
++
+ //-O3 inlines a lot, the updater has to fit in 321 536 bytes
+ #define UT_NOINLINE   __attribute__((noinline))
+ 
+diff '--color=auto' -rNu "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/variables.h" "fnirsi_1013d_updater v0.06j/fnirsi_1013d_updater/variables.h"
+--- "fnirsi_1013d_updater v0.06j.orig/fnirsi_1013d_updater/variables.h"	2026-12-19 08:47:18.000000000 -0300
++++ "fnirsi_1013d_updater v0.06j/fnirsi_1013d_updater/variables.h"	2026-12-19 21:48:21.241779745 -0300
 @@ -16,7 +16,7 @@
  //----------------------------------------------------------------------------------------------------------------------------------
  //Version info
  //----------------------------------------------------------------------------------------------------------------------------------
--#define VERSION_STRING             "v0.04" //AL3: FPGA.bin written in the same big window as FPGA.svf (progress, result, Close); the FPGA window closes by putting back only the area it covered
-+#define VERSION_STRING             "v0.04esp" //AL3: FPGA.bin written in the same big window as FPGA.svf (progress, result, Close); the FPGA window closes by putting back only the area it covered
+-#define VERSION_STRING             "v0.06j" //v0.06i + spi warning text, reserve 8 MB and more kept folders, terminal reserve and tp test
++#define VERSION_STRING             "v0.06jesp" //v0.06i + spi warning text, reserve 8 MB and more kept folders, terminal reserve and tp test; + EF2 via I2C/ESP32-C3
  
- #define VERSION_STRING_XPOS             560//730//698//690//681     //690 
- #define VERSION_STRING_YPOS              20//24
+ #define VERSION_STRING_XPOS             560     //730//698//690//681     //690 
+ #define VERSION_STRING_YPOS              20     //24

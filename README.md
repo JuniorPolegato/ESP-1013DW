@@ -5,7 +5,7 @@ oscilloscope, built on an **ESP32-C3 SuperMini** soldered inside the scope.
 
 - Programs the Anlogic **EF2L45LG144B** FPGA **over the air** with
   [openFPGALoader](https://github.com/trabucayre/openFPGALoader), using the **Xilinx Virtual Cable (XVC)** protocol.
-- Programs the FPGA **from the scope itself over I2C**, with a patched build of Atlan's updater (**v0.04esp**). No PC is needed.
+- Programs the FPGA **from the scope itself over I2C**, with a patched build of Atlan's updater (**v0.06jesp**). No PC is needed.
 - Reads FPGA memory over **I2C**.
 - Acts as a **DS3231 RTC** for the scope firmware. The time comes from NTP and is kept in NVS. The temperature comes from an **AHT20**.
 - Reads an **AHT20 + BMP280** sensor (temperature, humidity and pressure).
@@ -35,7 +35,8 @@ This project grew out of my earlier [ESP32_FPGA_Updater](https://github.com/Juni
 ---
 
 ## Table of Contents
-- [What's new: FPGA update over I2C](#whats-new-fpga-update-over-i2c)
+- [What's new: updater v0.06jesp](#whats-new-updater-v006jesp)
+- [What's new in v0.4: FPGA update over I2C](#whats-new-in-v04-fpga-update-over-i2c)
 - [What's new in v0.3](#whats-new-in-v03)
 - [Features](#features)
 - [Hardware](#hardware)
@@ -52,7 +53,7 @@ This project grew out of my earlier [ESP32_FPGA_Updater](https://github.com/Juni
 - [Quick start (tested)](#quick-start-tested)
 - [openFPGALoader (patched)](#openfpgaloader-patched)
 - [Usage](#usage)
-- [FPGA update from the scope over I2C (v0.4 + updater v0.04esp)](#fpga-update-from-the-scope-over-i2c-updater-v004esp)
+- [FPGA update from the scope over I2C (updater v0.06jesp)](#fpga-update-from-the-scope-over-i2c-updater-v006jesp)
   - [How it works](#how-it-works)
   - [Building the patched updater](#building-the-patched-updater)
   - [What the patch changes](#what-the-patch-changes)
@@ -78,8 +79,15 @@ This project grew out of my earlier [ESP32_FPGA_Updater](https://github.com/Juni
 
 ---
 
+## What's new: updater v0.06jesp
+- **Rebased on Atlan's updater v0.06j** (was v0.04). You get all of v0.06j's features (settings page, file manager, USB CDC terminal, 4/8 MB reserve, FPGA file list, and so on) plus the FPGA update through the ESP32-C3.
+- **`updater.sh`** downloads, patches, builds and copies the updater to the SD card in one step. It lets you pick the volume when more than one is mounted (see [Building the patched updater](#building-the-patched-updater)).
+- **The download can be pinned to a commit** with `REF`, because Atlan sometimes replaces the zip on `main` under the same name.
+- **The RTC delay is now part of the patch:** `touchpanel.c` waits before the repeated START to the RTC address (`0x68`), so the ESP32-C3 has time to load its TX FIFO.
+- **Link fix for `-Os`:** `updater_tools.c` gets `#pragma GCC optimize ("no-tree-loop-distribute-patterns")`. Without it, GCC turns the count loops in the keyboard and file-manager code into `strlen()` calls, and the build fails with *undefined reference to `strlen`* (`NO_STDLIB`).
+
 ## What's new in v0.4: FPGA update over I2C
-- **The scope updates its own FPGA.** The patched updater **v0.04esp** reads `FPGA.svf` from the SD card. It compiles the file into a compact binary JTAG stream (**JBIN**) and sends it over the DS3231 I2C bus (`0x68`) to the ESP32-C3. The ESP32-C3 stores the stream in **LittleFS** (`/fpga.bin`), checks its CRC32, and then plays it to the EF2 over JTAG.
+- **The scope updates its own FPGA.** The patched updater reads `FPGA.svf` from the SD card. It compiles the file into a compact binary JTAG stream (**JBIN**) and sends it over the DS3231 I2C bus (`0x68`) to the ESP32-C3. The ESP32-C3 stores the stream in **LittleFS** (`/fpga.bin`), checks its CRC32, and then plays it to the EF2 over JTAG.
 - **Deflate compression** (LZ77 + fixed Huffman, RFC 1951): large scans are sent as `OP_SHIFTZ`. The compressed form is used only when it is smaller than the plain one.
 - **Identity check before writing:** the ESP32-C3 reports the FPGA's JTAG IDCODE in register `0x80`. The updater compares it with the IDCODE expected by `FPGA.svf` and refuses a wrong chip or file.
 - **Flow control:** the scope checks the ESP32-C3's 8 KB RAM ring every 1 KB sent. It aborts (`ESP_CMD_ABORT`) on a timeout or on any error.
@@ -97,7 +105,7 @@ This project grew out of my earlier [ESP32_FPGA_Updater](https://github.com/Juni
 ## Features
 - XVC server v1.0 over **Wi-Fi (TCP 2542)** or **USB CDC** (through `socat`)
 - Flash and SRAM programming of EF2 FPGAs with openFPGALoader
-- **FPGA programming from the scope** over I2C → LittleFS → JTAG (v0.4 + updater v0.04esp)
+- **FPGA programming from the scope** over I2C → LittleFS → JTAG (updater v0.06jesp)
 - Software I2C master: bus recovery, scan, ACK test, FPGA memory dump at about 39 kB/s
 - DS3231 RTC emulator with NTP sync (`a.st1.ntp.br`, `pool.ntp.org`), POSIX time zones and periodic saves to NVS
 - AHT20 (temperature and humidity) and BMP280 (pressure)
@@ -220,7 +228,8 @@ ESP-1013DW/
 │   ├── DS3231_simulator*.cpp      # earlier DS3231 emulator versions
 │   ├── DS3231_FPGA.cpp            # DS3231 test against the FPGA
 │   └── i2c_mem2.cpp               # 1 MB hardware-Wire read test
-├── fnirsi_1013d_updater_v0.04_esp32-c3_i2c.patch   # Atlan's updater v0.04 -> v0.04esp
+├── fnirsi_1013d_updater_v0.06j_esp32-c3_i2c.patch  # Atlan's updater v0.06j -> v0.06jesp
+├── updater.sh                     # download, patch, build and copy the updater to the SD card
 ├── openfpgaloader_juniorpolegato.patch
 ├── assets/                        # images and videos
 ├── LICENSE
@@ -317,7 +326,7 @@ In another terminal:
 openFPGALoader -c xvc-client --ip 127.0.0.1 --port 2542 --freq 1M -f FPGA.bit
 ```
 
-## FPGA update from the scope over I2C (updater v0.04esp)
+## FPGA update from the scope over I2C (updater v0.06jesp)
 
 This method programs the FPGA without a PC, Wi-Fi or USB. It uses Atlan's SD-card updater
 ([Atlan4/Fnirsi1013D](https://github.com/Atlan4/Fnirsi1013D)), patched so that it talks to the ESP32-C3
@@ -325,11 +334,11 @@ over the RTC I2C bus. The ESP32-C3 then drives CON2 over JTAG.
 
 [![FPGA via I2C](https://img.youtube.com/vi/WWOba-kq2JM/hqdefault.jpg)](https://www.youtube.com/watch?v=WWOba-kq2JM)
 
-[Local copy (MP4)](assets/FPGA_via_I2C.mp4)
+[Local copy (MP4)](assets/FPGA_via_I2C.mp4) (recorded with v0.04esp; the flow is the same in v0.06jesp)
 
 ### How it works
 ```text
- SD card            F1C100s (scope, updater v0.04esp)          ESP32-C3                    EF2L45
+ SD card            F1C100s (scope, updater v0.06jesp)         ESP32-C3                    EF2L45
 ┌─────────┐   ┌───────────────────────────────────────┐   ┌──────────────────────┐   ┌──────────┐
 │FPGA.svf │──►│1. parse SVF → JBIN (+deflate, CRC32)  │   │                      │   │          │
 └─────────┘   │2. I2C 0x68, reg 0x82, 30 B chunks ────┼──►│ RAM ring 8 KB        │   │          │
@@ -345,34 +354,57 @@ over the RTC I2C bus. The ESP32-C3 then drives CON2 over JTAG.
 | 3/3 | *Programming EF2 FPGA from ESP32-C3 LittleFS* | `START_PLAY`. The scope shows the progress (%, bytes) for up to 120 s, then reads the FPGA version again |
 
 ### Building the patched updater
-You need an `arm-none-eabi` GCC toolchain, the same one used for the FNIRSI firmware.
+You need an `arm-none-eabi` GCC toolchain (the same one used for the FNIRSI firmware), plus `wget`, `unzip` and `patch`.
 
+**With the script (recommended).** Mount the scope's SD card (USB disk mode), then run this from the repository folder:
 ```bash
-wget 'https://github.com/Atlan4/Fnirsi1013D/raw/main/Verzia%201.xxx/DSO%201.xxx/backup%20dso/fnirsi_1013d_updater%20v0.04.zip' \
-     -O 'fnirsi_1013d_updater v0.04.zip'
-unzip 'fnirsi_1013d_updater v0.04.zip' -d 'fnirsi_1013d_updater v0.04'
-patch -p0 < fnirsi_1013d_updater_v0.04_esp32-c3_i2c.patch
-cd fnirsi_1013d_updater\ v0.04/fnirsi_1013d_updater/
-make clean && make build
-cp dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin /path/of/sdcard/firmware\ Atlan\ \&\ PECO/updater\ v0.04esp.bin
+./updater.sh
 ```
+The script:
+1. Downloads `fnirsi_1013d_updater v0.06j.zip` from Atlan's repository at `REF`.
+2. Unzips it, applies `fnirsi_1013d_updater_v0.06j_esp32-c3_i2c.patch` and builds it.
+3. Lists the volumes under `/run/media/$USER/` that have a `firmware Atlan & PECO` folder and asks which one to use.
+4. Removes the old `updater v*esp.bin`, copies the new `updater v0.06jesp.bin`, runs `sync` and ejects the volume.
+5. Deletes the temporary files.
+
+To use a fixed version of the zip, set `REF` at the top of `updater.sh` to a commit hash instead of `main`:
+```bash
+REF='b72702ed4fa77297e50e63064bced9b4571cbf30'
+```
+The zip's history is listed at
+[commits/main/…/fnirsi_1013d_updater v0.06j.zip](https://github.com/Atlan4/Fnirsi1013D/commits/main/Verzia%201.xxx/DSO%201.xxx/backup%20dso/fnirsi_1013d_updater%20v0.06j.zip).
+
+**By hand:**
+```bash
+REF=main   # or a commit hash
+wget "https://github.com/Atlan4/Fnirsi1013D/raw/$REF/Verzia%201.xxx/DSO%201.xxx/backup%20dso/fnirsi_1013d_updater%20v0.06j.zip" \
+     -O 'fnirsi_1013d_updater v0.06j.zip'
+unzip 'fnirsi_1013d_updater v0.06j.zip' -d 'fnirsi_1013d_updater v0.06j'
+patch -p0 < fnirsi_1013d_updater_v0.06j_esp32-c3_i2c.patch
+cd 'fnirsi_1013d_updater v0.06j/fnirsi_1013d_updater'
+make clean && make build
+cp dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin '/path/of/sdcard/firmware Atlan & PECO/updater v0.06jesp.bin'
+```
+
+> If the patch fails on some hunks, the zip on `main` has changed. Use the commit the patch was made for (`REF`).
 
 ### What the patch changes
 
 | File | Change |
 |---|---|
 | `DS3231.c` / `DS3231.h` | New `ds3231_write_reg()`, `ds3231_write_regs()` and `ds3231_read_regs()` on top of `tp_i2c_send_data()` / `tp_i2c_read_data()` at `RTC_DEVICE_ADDR` |
+| `touchpanel.c` | `#include "DS3231.h"` and `tp_delay(100)` before the repeated START when the address is `RTC_DEVICE_ADDR` (gives the ESP32-C3 time to load its FIFO) |
 | `update.c` | ESP32 detection (`"ESP3"` + IDCODE), SVF → JBIN compiler, deflate encoder, 3-session programmer with progress bars, flow control with abort on timeout |
 | `update.c` | `fpga_svf_idcheck()` returns **3** (EF2 confirmed via ESP32) when direct JTAG doesn't answer but the ESP32-C3 does. The user is then asked to **Program / Cancel** |
 | `update.c` | `my_strlen()` gets `__attribute__((optimize("no-tree-loop-distribute-patterns")))`, so GCC can't turn the loop into a `strlen()` call (`NO_STDLIB`) |
-| `nbproject/Makefile-Debug.mk` | `-O3` → `-Os`, to keep the binary small |
-| `variables.h` | `VERSION_STRING` `"v0.04"` → `"v0.04esp"` |
+| `updater_tools.c` | `#pragma GCC optimize ("no-tree-loop-distribute-patterns")` for the whole file (count loops in `kb_cur_at`, `kb_field`, `kb_draw2`, `fm_keyboard`, `ut_tab_notes_again`) |
+| `variables.h` | `VERSION_STRING` `"v0.06j"` → `"v0.06jesp"` |
 
 ### Running it on the scope
-1. Copy `updater v0.04esp.bin` to `firmware Atlan & PECO/` on the SD card, and put `FPGA.svf` where updater v0.04 expects it.
-2. Start the updater and open the FPGA section. Select `FPGA.svf`.
+1. Copy `updater v0.06jesp.bin` to `firmware Atlan & PECO/` on the SD card (or use `updater.sh`), and put `FPGA.svf` where updater v0.06j expects it, or pick a `*.svf` in its FPGA file list.
+2. Start the updater and open the FPGA section. Select the `.svf` file.
 3. Direct JTAG shows *no answer*. The updater then finds the ESP32-C3 at `0x68` and shows the IDCODE it reports:
-   - IDCODE = the one in `FPGA.svf` → **EF2 confirmed via ESP32-C3 at I2C 0x68** → press **Program**.
+   - IDCODE = the one in the SVF → **EF2 confirmed via ESP32-C3 at I2C 0x68** → press **Program**.
    - A different IDCODE → *Wrong chip or wrong file: not allowed. Nothing was written.*
 4. Wait for the 3 sessions to finish. **Do not switch off** while they run.
 5. When it shows *Done! FPGA answers now: ...*, press **CLOSE** and then **EXIT**.
@@ -537,28 +569,14 @@ The current time is saved to NVS before sleeping. After waking, the time is rest
 ## Scope firmware changes
 The FNIRSI firmware drives I2C by bit-banging, with no clock stretching. To make the RTC reads reliable:
 
-1. In `touchpanel.c`, add `#include "DS3231.h"`, then put a delay before the repeated START:
+1. In `touchpanel.c`, add `#include "DS3231.h"`, then put a delay before the repeated START (already included in the updater patch):
    ```c
    if (adr_dev == RTC_DEVICE_ADDR) tp_delay(100);   // give ESP time to load FIFO
    tp_i2c_send_start();
    ```
-2. In `DS3231.c`, read twice and compare before using the result:
-   ```c
-   static int rtc_read_ok(uint8 *b, uint32 n)
-   {
-     uint8 c[7]; int k; uint32 i;
-     for (k = 0; k < 3; k++) {
-       tp_i2c_read_data(RTC_DEVICE_ADDR, 0x00, b, n);
-       tp_i2c_read_data(RTC_DEVICE_ADDR, 0x00, c, n);
-       for (i = 0; i < n && b[i] == c[i]; i++);
-       if (i == n && (b[0] & 0x0F) < 10 && b[0] < 0x60) return 1;
-     }
-     return 0;
-   }
-   ```
-   Use it in `readtime()`, `readnameRTC()` and `get_fattime()`. If it fails, keep the previous time.
+2. In `DS3231.c`, added functions to operate with FPGA/JTAG via I2C.
 
-For the FPGA update from the scope, see [updater v0.04esp](#fpga-update-from-the-scope-over-i2c-updater-v004esp).
+For the FPGA update from the scope, see [updater v0.06jesp](#fpga-update-from-the-scope-over-i2c-updater-v006jesp).
 
 ## FPGA test design
 `i2c_test/i2c_mem.v` is an I2C slave at **0x42** with a 15-bit auto-increment pointer:
@@ -595,6 +613,10 @@ echo -n "i2cinfo:" | nc HOST 2542 -w 3
 | Deep sleep current > 0.3 mA | Power LED still fitted, or a high-Iq LDO |
 | `radiooff` / `deepsleeptime` answers `ERR` | The value must be > 2 × `sta_timeout` |
 | `espota` times out | Check the IP, `--auth`, and TCP 3233 in the firewall |
+| Build: *undefined reference to `strlen`* (or `memset`/`memcpy`) | GCC turned a loop into a library call. Use the current patch (`no-tree-loop-distribute-patterns`) or add `-fno-tree-loop-distribute-patterns` to the C flags |
+| `patch`: *Hunk FAILED* | The zip on `main` changed. Set `REF` to the commit the patch was made for |
+| `updater.sh`: no volume listed | The SD card isn't mounted under `/run/media/$USER/`, or it has no `firmware Atlan & PECO` folder |
+| Linux: `device descriptor read/64, error -71` | Try another cable or port (or a USB 2.0 hub), or boot the previous kernel |
 | Updater: *ESP32 emulator at 0x68: not detected* | ESP32-C3 firmware too old (no `0x80` registers), asleep, or RTC wires (GPIO 10/0) not connected |
 | Updater: *IDCODE (no FPGA answer)* | Check CON2 wiring (TMS/TCK/TDO/TDI/GND) on the ESP32 side |
 | Updater: *ESP32-C3 ring buffer full (timeout)* | LittleFS writes too slow or flash full. Check the partition size (`/fpga.bin` must fit) |
@@ -608,7 +630,7 @@ echo -n "i2cinfo:" | nc HOST 2542 -w 3
 
 ## Credits
 - [trabucayre/openFPGALoader](https://github.com/trabucayre/openFPGALoader)
-- **Atlan** ([Atlan4/Fnirsi1013D](https://github.com/Atlan4/Fnirsi1013D)): scope firmware and updater v0.04, the base of v0.04esp. See also the [EEVblog FNIRSI-1013D thread](https://www.eevblog.com/forum/testgear/fnirsi-1013d-100mhz-tablet-oscilloscope/msg6262084/#msg6262084)
+- **Atlan** ([Atlan4/Fnirsi1013D](https://github.com/Atlan4/Fnirsi1013D)): scope firmware and updater v0.06j, the base of v0.06jesp. See also the [EEVblog FNIRSI-1013D thread](https://www.eevblog.com/forum/testgear/fnirsi-1013d-100mhz-tablet-oscilloscope/msg6428991/#msg6428991)
 - Previous project: [JuniorPolegato/ESP32_FPGA_Updater](https://github.com/JuniorPolegato/ESP32_FPGA_Updater)
 
 ## License
