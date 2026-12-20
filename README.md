@@ -19,17 +19,17 @@ This project grew out of my earlier [ESP32_FPGA_Updater](https://github.com/Juni
 
 | FPGA update over Wi-Fi | FPGA update over USB |
 |---|---|
-| [![OTA](https://img.youtube.com/vi/p6Ic0kGyKH4/hqdefault.jpg)](https://youtu.be/p6Ic0kGyKH4) | [![USB](https://img.youtube.com/vi/Z-k6cikpUWA/hqdefault.jpg)](https://youtu.be/Z-k6cikpUWA) |
+| [![OTA](assets/yt_p6Ic0kGyKH4_play.jpg)](https://youtu.be/p6Ic0kGyKH4) | [![USB](assets/yt_Z-k6cikpUWA_play.jpg)](https://youtu.be/Z-k6cikpUWA) |
 | [Local copy (MP4)](assets/ESP-1013DW_FPGA-OTA.mp4) | [Local copy (MP4)](assets/ESP-1013DW_FPGA-USB.mp4) |
 
 | ESP32-C3 firmware OTA (v0.3) | FPGA OTA (v0.3) |
 |---|---|
-| [![ESP OTA](https://img.youtube.com/vi/hur-9sIUNOY/hqdefault.jpg)](https://youtu.be/hur-9sIUNOY) | [![FPGA OTA](https://img.youtube.com/vi/wd3hwjM1l9Y/hqdefault.jpg)](https://youtu.be/wd3hwjM1l9Y) |
+| [![ESP OTA](assets/yt_hur-9sIUNOY_play.jpg)](https://youtu.be/hur-9sIUNOY) | [![FPGA OTA](assets/yt_wd3hwjM1l9Y_play.jpg)](https://youtu.be/wd3hwjM1l9Y) |
 | [Local copy (MP4)](assets/ESP_OTA.mp4) | [Local copy (MP4)](assets/FPGA_OTA.mp4) |
 
 | FPGA update from the scope over I2C (updater v0.06mesp) |
 |---|
-| [![FPGA via I2C](assets/esp32_c3_i2c_fpga_update.png)](https://www.youtube.com/watch?v=VCDfR5SD5Zs) |
+| [![FPGA via I2C](assets/esp32_c3_i2c_fpga_update_play.jpg)](https://www.youtube.com/watch?v=VCDfR5SD5Zs) |
 | [Local copy (MP4)](assets/esp32_c3_i2c_fpga_update.mp4) |
 
 ---
@@ -334,7 +334,7 @@ This method programs the FPGA without a PC, Wi-Fi or USB. It uses Atlan's SD-car
 ([Atlan4/Fnirsi1013D](https://github.com/Atlan4/Fnirsi1013D)), patched so that it talks to the ESP32-C3
 over the RTC I2C bus. The ESP32-C3 then drives CON2 over JTAG.
 
-[![FPGA via I2C](assets/esp32_c3_i2c_fpga_update.png)](https://www.youtube.com/watch?v=VCDfR5SD5Zs)
+[![FPGA via I2C](assets/esp32_c3_i2c_fpga_update_play.jpg)](https://www.youtube.com/watch?v=VCDfR5SD5Zs)
 
 [Local copy (MP4)](assets/esp32_c3_i2c_fpga_update.mp4)
 
